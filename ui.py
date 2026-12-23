@@ -2,20 +2,28 @@
 
 import math
 import tkinter as tk
-from tkinter import filedialog, messagebox
 from time import monotonic
+from tkinter import filedialog, messagebox
 
 import cv2
-from PIL import Image, ImageOps, ImageTk
 import numpy as np
+from PIL import Image, ImageOps, ImageTk
 
 from board import HOLD
 from gestures import BASES, pinch_center
 
 DARK, YELLOW = "#201f21", "#ffd54a"
 TOOLBAR_OFFSET = 66
-COLORS = ("#000000", "#ffffff", "#ff5252", "#ff913d", YELLOW,
-          "#41ce82", "#428aff", "#ad78ff")
+COLORS = (
+    "#000000",
+    "#ffffff",
+    "#ff5252",
+    "#ff913d",
+    YELLOW,
+    "#41ce82",
+    "#428aff",
+    "#ad78ff",
+)
 VIEWS = {"present": ("Camera", "Board", "Image"), "Board": ("White", "Black")}
 
 
@@ -46,7 +54,9 @@ class Menu:
 
     def update(self, hands, pinches, drawing, shape, size):
         """Return hands the board should ignore, including pinches held after a click."""
-        pointers, exports, captured = self.find_pointers(hands, pinches, drawing, shape, size)
+        pointers, exports, captured = self.find_pointers(
+            hands, pinches, drawing, shape, size
+        )
         self.blocked = (self.blocked | captured) & pinches
         clicked = pinches - self.pinches
         self.pinches = pinches
@@ -58,17 +68,17 @@ class Menu:
         w, h = size
         scale = min(w / shape[1], h / shape[0])
         feed_width = shape[1] * scale
-        self.export_step = min(86, feed_width / 4, shape[0]*scale / 4)
-        self.export_x = feed_width/2 - 54
-        self.export_y = TOOLBAR_OFFSET - shape[0]*scale + 54
+        self.export_step = min(86, feed_width / 4, shape[0] * scale / 4)
+        self.export_x = feed_width / 2 - 54
+        self.export_y = TOOLBAR_OFFSET - shape[0] * scale + 54
         self.unit = max(1, min(100, (feed_width - 24) / 5.8))
         self.step = max(1, min(96, (feed_width - 32) / 9))
-        half = max(2.9*self.unit, 4.5*self.step) if self.pointer else 83
+        half = max(2.9 * self.unit, 4.5 * self.step) if self.pointer else 83
 
         # Coordinates relative to the resting toolbar center.
         def project(point):
             x, y = point[:2]
-            return (x - shape[1]/2)*scale, (y - shape[0])*scale + TOOLBAR_OFFSET
+            return (x - shape[1] / 2) * scale, (y - shape[0]) * scale + TOOLBAR_OFFSET
 
         def inside(point):
             top = -self.unit - 24 if self.pointer else -60
@@ -84,7 +94,7 @@ class Menu:
             palm = project(points[BASES].mean(axis=0))
             dx = self.export_x - cursor[0]
             dy = cursor[1] - self.export_y
-            span = (len(self.exports)-1)*self.export_step if self.export_open else 0
+            span = (len(self.exports) - 1) * self.export_step if self.export_open else 0
             if self.dragging and side == self.owner and side in pinches:
                 pointers[side] = cursor
             elif -48 <= dx <= span + 48 and abs(dy) <= 48:
@@ -109,7 +119,7 @@ class Menu:
             self.page = "main"
             self.dragging = False
             i = exports[self.owner]
-            if self.export_amount >= .85 and 0 <= i < len(self.exports):
+            if self.export_amount >= 0.85 and 0 <= i < len(self.exports):
                 self.target = self.exports[i]
                 if self.owner in clicked:
                     self.export_request = self.target
@@ -124,17 +134,19 @@ class Menu:
         self.last_frame = now
         bottom = self.pointer and not self.export_open
         self.expansion = min(1, max(0, self.expansion + (delta if bottom else -delta)))
-        self.export_amount = min(1, max(0, self.export_amount + (delta if self.export_open else -delta)))
+        self.export_amount = min(
+            1, max(0, self.export_amount + (delta if self.export_open else -delta))
+        )
 
     def select(self, x, clicked):
         if self.page == "main":
-            if -1.95*self.unit <= x < -.95*self.unit:
+            if -1.95 * self.unit <= x < -0.95 * self.unit:
                 self.target = "laser"
-            elif -.95*self.unit <= x < .05*self.unit:
+            elif -0.95 * self.unit <= x < 0.05 * self.unit:
                 self.target = "color"
-            elif .05*self.unit <= x < 1.05*self.unit:
+            elif 0.05 * self.unit <= x < 1.05 * self.unit:
                 self.target = "size"
-            elif 1.05*self.unit <= x <= 2.05*self.unit:
+            elif 1.05 * self.unit <= x <= 2.05 * self.unit:
                 self.target = "present"
             if clicked and self.target:
                 if self.target == "laser":
@@ -152,7 +164,7 @@ class Menu:
                     self.page = "present" if self.page == "Board" else "main"
             else:
                 for name, center in self.choices():
-                    if abs(pos-center) <= 1.15:
+                    if abs(pos - center) <= 1.15:
                         self.target = name
                         if clicked:
                             self.choose_view(name)
@@ -165,7 +177,7 @@ class Menu:
                 self.page = "main"
                 self.target = None
         elif self.page == "color":
-            self.target = max(0, min(len(COLORS)-1, round(pos) + 3))
+            self.target = max(0, min(len(COLORS) - 1, round(pos) + 3))
             if clicked:
                 self.color = COLORS[self.target]
         else:
@@ -192,80 +204,120 @@ class Menu:
     def choices(self):
         names = VIEWS[self.page]
         for i, name in enumerate(names):
-            yield name, .5 + 2.5*(i - (len(names)-1)/2)
+            yield name, 0.5 + 2.5 * (i - (len(names) - 1) / 2)
 
     def draw(self, canvas, x, y, mode):
         t = self.expansion
-        ease = t*t*(3 - 2*t)
-        cy = y - (self.unit/2 - 22)*ease
+        ease = t * t * (3 - 2 * t)
+        cy = y - (self.unit / 2 - 22) * ease
         if self.page == "main":
             toolbar(canvas, x, cy, mode, self, ease)
         else:
             step = self.step
-            radius = min(56, step*0.68)
-            span = 4.5*step - radius
-            canvas.create_line(x-span, cy, x+span, cy, fill=DARK, width=2*radius, capstyle="round")
-            back = x-4*step
+            radius = min(56, step * 0.68)
+            span = 4.5 * step - radius
+            canvas.create_line(
+                x - span,
+                cy,
+                x + span,
+                cy,
+                fill=DARK,
+                width=2 * radius,
+                capstyle="round",
+            )
+            back = x - 4 * step
             if self.target == "back":
-                circle(canvas, back, cy, step*.38, "#49484b")
-            icon(canvas, back, cy, "back", scale=step/40, color=YELLOW if self.target == "back" else "white")
+                circle(canvas, back, cy, step * 0.38, "#49484b")
+            icon(
+                canvas,
+                back,
+                cy,
+                "back",
+                scale=step / 40,
+                color=YELLOW if self.target == "back" else "white",
+            )
             self.draw_options(canvas, x, cy)
         self.draw_export(canvas, x + self.export_x, y + self.export_y)
         if self.pointer:
             dx, dy = self.pointer
-            circle(canvas, x+dx, y+dy, 7, YELLOW, DARK)
+            circle(canvas, x + dx, y + dy, 7, YELLOW, DARK)
 
     def draw_options(self, canvas, x, cy):
         step = self.step
         if self.page in VIEWS:
             for name, center in self.choices():
-                cx = x + center*step
+                cx = x + center * step
                 active = self.target == name
                 if self.page == "Board":
                     if active:
-                        circle(canvas, cx, cy, step*.52, YELLOW)
-                    circle(canvas, cx, cy, step*.44, name.lower(), "#89888c")
+                        circle(canvas, cx, cy, step * 0.52, YELLOW)
+                    circle(canvas, cx, cy, step * 0.44, name.lower(), "#89888c")
                     continue
-                selected = self.view == name or (name == "Board" and self.view in VIEWS["Board"])
-                canvas.create_line(cx-.72*step, cy, cx+.72*step, cy, capstyle="round",
-                              width=.85*step, fill=YELLOW if active else "#403f42")
-                canvas.create_text(cx, cy, text=name, font=("Helvetica", round(step*.32), "bold"),
-                              fill=DARK if active else YELLOW if selected else "white")
+                selected = self.view == name or (
+                    name == "Board" and self.view in VIEWS["Board"]
+                )
+                canvas.create_line(
+                    cx - 0.72 * step,
+                    cy,
+                    cx + 0.72 * step,
+                    cy,
+                    capstyle="round",
+                    width=0.85 * step,
+                    fill=YELLOW if active else "#403f42",
+                )
+                canvas.create_text(
+                    cx,
+                    cy,
+                    text=name,
+                    font=("Helvetica", round(step * 0.32), "bold"),
+                    fill=DARK if active else YELLOW if selected else "white",
+                )
         elif self.page == "color":
             for i, color in enumerate(COLORS):
-                cx = x + (i-3)*step
+                cx = x + (i - 3) * step
                 if self.target == i:
-                    circle(canvas, cx, cy, step*.42, YELLOW)
-                    circle(canvas, cx, cy, step*.38, DARK)
-                circle(canvas, cx, cy, step*.33, color, "#646366")
+                    circle(canvas, cx, cy, step * 0.42, YELLOW)
+                    circle(canvas, cx, cy, step * 0.38, DARK)
+                circle(canvas, cx, cy, step * 0.33, color, "#646366")
                 if color == self.color:
-                    icon(canvas, cx, cy, "tick", step/45, "white" if i == 0 else DARK)
+                    icon(canvas, cx, cy, "tick", step / 45, "white" if i == 0 else DARK)
         else:
-            start, end = x-2.8*step, x+3.6*step
-            taper(canvas, start, end, cy, step*.16, "#e1dfe3")
-            knob = start + (end-start)*(self.thickness-1)/39
-            circle(canvas, knob, cy, step*.42, DARK)
-            circle(canvas, knob, cy, step*.38, YELLOW if self.dragging else "white")
-            circle(canvas, knob, cy, step*(.045 + self.thickness/240), DARK)
+            start, end = x - 2.8 * step, x + 3.6 * step
+            taper(canvas, start, end, cy, step * 0.16, "#e1dfe3")
+            knob = start + (end - start) * (self.thickness - 1) / 39
+            circle(canvas, knob, cy, step * 0.42, DARK)
+            circle(canvas, knob, cy, step * 0.38, YELLOW if self.dragging else "white")
+            circle(canvas, knob, cy, step * (0.045 + self.thickness / 240), DARK)
 
     def draw_export(self, canvas, x, y):
         t = self.export_amount
-        ease = t*t*(3 - 2*t)
+        ease = t * t * (3 - 2 * t)
         step = self.export_step * ease
-        radius = 26 + (self.export_step*.55 - 26)*ease
+        radius = 26 + (self.export_step * 0.55 - 26) * ease
         circle(canvas, x, y, radius, DARK)
         if step:
-            left = x-(len(self.exports)-1)*step
-            canvas.create_line(left, y, x, y, width=2*radius, fill=DARK, capstyle="round")
+            left = x - (len(self.exports) - 1) * step
+            canvas.create_line(
+                left, y, x, y, width=2 * radius, fill=DARK, capstyle="round"
+            )
             for i, name in enumerate(self.exports[1:], 1):
                 active = self.target == name
-                circle(canvas, x-i*step, y, step*.34, name, YELLOW if active else "#89888c")
-        if ease < .5:
+                circle(
+                    canvas,
+                    x - i * step,
+                    y,
+                    step * 0.34,
+                    name,
+                    YELLOW if active else "#89888c",
+                )
+        if ease < 0.5:
             icon(canvas, x, y, "export", 1.3, "white")
         else:
             active = self.target == self.exports[0]
-            circle(canvas, x, y, radius*.7, YELLOW if active else "#403f42")
-            icon(canvas, x, y, self.exports[0], radius/24, DARK if active else "white")
+            circle(canvas, x, y, radius * 0.7, YELLOW if active else "#403f42")
+            icon(
+                canvas, x, y, self.exports[0], radius / 24, DARK if active else "white"
+            )
 
 
 class Window(tk.Tk):
@@ -277,8 +329,11 @@ class Window(tk.Tk):
         self.aspect(width, height, width, height)
         minimum = max(360 / width, 300 / height)
         self.minsize(round(width * minimum), round(height * minimum))
-        scale = min(1, 0.85 * self.winfo_screenwidth() / width,
-                    0.85 * self.winfo_screenheight() / height)
+        scale = min(
+            1,
+            0.85 * self.winfo_screenwidth() / width,
+            0.85 * self.winfo_screenheight() / height,
+        )
         self.geometry(f"{round(width * scale)}x{round(height * scale)}")
         self.view = tk.Canvas(self, bg=DARK, highlightthickness=0)
         self.view.pack(fill="both", expand=True)
@@ -290,8 +345,11 @@ class Window(tk.Tk):
             self.createcommand("tk::mac::Quit", self.quit)
 
     def open_image(self, size):
-        path = filedialog.askopenfilename(parent=self, title="Present image",
-            filetypes=[("Images", "*.png *.jpg *.jpeg *.webp *.bmp *.tiff")])
+        path = filedialog.askopenfilename(
+            parent=self,
+            title="Present image",
+            filetypes=[("Images", "*.png *.jpg *.jpeg *.webp *.bmp *.tiff")],
+        )
         if not path:
             return
         try:
@@ -307,11 +365,17 @@ class Window(tk.Tk):
 
     def save_image(self, frame):
         path = filedialog.asksaveasfilename(
-            parent=self, title="Export drawing", initialfile="Luma.png",
-            defaultextension=".png", filetypes=[("PNG image", "*.png")])
+            parent=self,
+            title="Export drawing",
+            initialfile="Luma.png",
+            defaultextension=".png",
+            filetypes=[("PNG image", "*.png")],
+        )
         if path:
             try:
-                Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)).save(path, "PNG")
+                Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)).save(
+                    path, "PNG"
+                )
             except OSError as error:
                 messagebox.showerror("Could not save drawing", str(error), parent=self)
 
@@ -323,33 +387,49 @@ class Window(tk.Tk):
         scale = min(w / frame.shape[1], h / frame.shape[0])
         if scale != 1:
             frame = cv2.resize(frame, None, fx=scale, fy=scale)
-        self.photo = ImageTk.PhotoImage(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)))
+        self.photo = ImageTk.PhotoImage(
+            Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+        )
         x, y = w // 2, h // 2
         canvas.delete("all")
         canvas.create_image(x, y, image=self.photo)
         feed_bottom = y + frame.shape[0] - frame.shape[0] // 2
         self.menu.draw(canvas, x, feed_bottom - TOOLBAR_OFFSET, mode)
         if progress is not None:
-            ring = (x-65, y-65, x+65, y+65)
+            ring = (x - 65, y - 65, x + 65, y + 65)
             if progress == 1:
                 canvas.create_oval(*ring, outline=YELLOW, width=12)
-                icon(canvas, x, y+2, "tick", scale=3)
+                icon(canvas, x, y + 2, "tick", scale=3)
                 icon(canvas, x, y, "tick", scale=3, color=YELLOW)
                 return
             canvas.create_oval(*ring, outline=DARK, width=12)
-            canvas.create_arc(*ring, start=90, extent=-360*progress, style="arc", outline=YELLOW, width=12)
+            canvas.create_arc(
+                *ring,
+                start=90,
+                extent=-360 * progress,
+                style="arc",
+                outline=YELLOW,
+                width=12,
+            )
             seconds = math.ceil(HOLD * (1 - progress))
             for offset, color in [(2, DARK), (0, YELLOW)]:
-                canvas.create_text(x, y + offset, text=f"{seconds}s", fill=color,
-                              font=("Helvetica", 36, "bold"))
+                canvas.create_text(
+                    x,
+                    y + offset,
+                    text=f"{seconds}s",
+                    fill=color,
+                    font=("Helvetica", 36, "bold"),
+                )
 
 
 def circle(canvas, x, y, r, fill, outline=""):
-    canvas.create_oval(x-r, y-r, x+r, y+r, fill=fill, outline=outline, width=2)
+    canvas.create_oval(x - r, y - r, x + r, y + r, fill=fill, outline=outline, width=2)
 
 
 def taper(canvas, start, end, y, radius, color):
-    canvas.create_polygon(start, y-1, end, y-radius, end, y+radius, start, y+1, fill=color)
+    canvas.create_polygon(
+        start, y - 1, end, y - radius, end, y + radius, start, y + 1, fill=color
+    )
     circle(canvas, end, y, radius, color)
 
 
@@ -357,51 +437,89 @@ def toolbar(canvas, x, y, mode, menu, ease):
     unit = menu.unit
 
     def blend(rest, expanded):
-        return rest + (expanded-rest)*ease
+        return rest + (expanded - rest) * ease
 
-    radius = blend(26, unit*.55)
-    span = blend(83, 2.9*unit) - radius
-    canvas.create_line(x-span, y, x+span, y, width=2*radius, fill=DARK, capstyle="round")
-    logo = x + blend(-55, -2.5*unit)
-    scale = blend(1, unit/78)
+    radius = blend(26, unit * 0.55)
+    span = blend(83, 2.9 * unit) - radius
+    canvas.create_line(
+        x - span, y, x + span, y, width=2 * radius, fill=DARK, capstyle="round"
+    )
+    logo = x + blend(-55, -2.5 * unit)
+    scale = blend(1, unit / 78)
     for angle in range(0, 180, 45):
-        dx = 10*scale*math.cos(math.radians(angle))
-        dy = 10*scale*math.sin(math.radians(angle))
-        canvas.create_line(logo-dx, y-dy, logo+dx, y+dy, width=5*scale, fill=YELLOW, capstyle="round")
-    if ease <= .1:
-        canvas.create_text(logo+46*scale, y-1, text="luma", fill="white",
-                      font=("Helvetica", round(23*scale), "bold"))
-    status = x + blend(53, 2.43*unit)
+        dx = 10 * scale * math.cos(math.radians(angle))
+        dy = 10 * scale * math.sin(math.radians(angle))
+        canvas.create_line(
+            logo - dx,
+            y - dy,
+            logo + dx,
+            y + dy,
+            width=5 * scale,
+            fill=YELLOW,
+            capstyle="round",
+        )
+    if ease <= 0.1:
+        canvas.create_text(
+            logo + 46 * scale,
+            y - 1,
+            text="luma",
+            fill="white",
+            font=("Helvetica", round(23 * scale), "bold"),
+        )
+    status = x + blend(53, 2.43 * unit)
     fill = "#ff4040" if menu.laser else YELLOW if mode != "idle" else "#403f42"
-    circle(canvas, status, y, blend(18, .35*unit), fill)
-    icon(canvas, status, y, mode, blend(1, unit/50))
+    circle(canvas, status, y, blend(18, 0.35 * unit), fill)
+    icon(canvas, status, y, mode, blend(1, unit / 50))
 
-    if ease > .1:
-        r = .43*unit*ease
-        for name, offset in (("laser", -1.45), ("color", -.45), ("size", .55), ("present", 1.55)):
-            cx = x + blend(22, offset*unit)
+    if ease > 0.1:
+        r = 0.43 * unit * ease
+        for name, offset in (
+            ("laser", -1.45),
+            ("color", -0.45),
+            ("size", 0.55),
+            ("present", 1.55),
+        ):
+            cx = x + blend(22, offset * unit)
             active = menu.target == name
             circle(canvas, cx, y, r, YELLOW if active else "#403f42")
             if name == "laser":
                 if menu.laser:
-                    circle(canvas, cx, y, r*.88, "#c62536")
+                    circle(canvas, cx, y, r * 0.88, "#c62536")
                 color = "white" if menu.laser else "#ff414d"
-                radius = .52*r
-                canvas.create_oval(cx-radius, y-radius, cx+radius, y+radius,
-                              outline=color, width=max(1, .14*r))
-                circle(canvas, cx, y, .13*r, color)
+                radius = 0.52 * r
+                canvas.create_oval(
+                    cx - radius,
+                    y - radius,
+                    cx + radius,
+                    y + radius,
+                    outline=color,
+                    width=max(1, 0.14 * r),
+                )
+                circle(canvas, cx, y, 0.13 * r, color)
             elif name == "color":
-                circle(canvas, cx, y, r*.65, menu.color, "#89888c")
+                circle(canvas, cx, y, r * 0.65, menu.color, "#89888c")
             elif name == "present":
-                icon(canvas, cx, y, name, r/15, DARK if active else "white")
+                icon(canvas, cx, y, name, r / 15, DARK if active else "white")
             else:
-                taper(canvas, cx-r*.6, cx+r*.42, y, r*.23, DARK if active else "white")
+                taper(
+                    canvas,
+                    cx - r * 0.6,
+                    cx + r * 0.42,
+                    y,
+                    r * 0.23,
+                    DARK if active else "white",
+                )
 
 
 def icon(canvas, x, y, mode, scale=1, color=DARK):
     def line(*points):
-        canvas.create_line([(x+a*scale, y+b*scale) for a, b in points], fill=color, width=2*scale,
-                      capstyle="round", joinstyle="round")
+        canvas.create_line(
+            [(x + a * scale, y + b * scale) for a, b in points],
+            fill=color,
+            width=2 * scale,
+            capstyle="round",
+            joinstyle="round",
+        )
 
     if mode == "present":
         line((-9, -7), (9, -7), (9, 5), (-9, 5), (-9, -7))
@@ -414,18 +532,27 @@ def icon(canvas, x, y, mode, scale=1, color=DARK):
     elif mode == "image":
         line((-10, -8), (10, -8), (10, 8), (-10, 8), (-10, -8))
         line((-10, 5), (-4, -1), (0, 3), (4, -2), (10, 5))
-        circle(canvas, x-4*scale, y-4*scale, 1.5*scale, color)
+        circle(canvas, x - 4 * scale, y - 4 * scale, 1.5 * scale, color)
     elif mode == "photo":
-        line((-9, -5), (-4, -5), (-2, -8), (2, -8), (4, -5),
-             (9, -5), (9, 7), (-9, 7), (-9, -5))
-        circle(canvas, x, y+scale, 3.5*scale, "", color)
+        line(
+            (-9, -5),
+            (-4, -5),
+            (-2, -8),
+            (2, -8),
+            (4, -5),
+            (9, -5),
+            (9, 7),
+            (-9, 7),
+            (-9, -5),
+        )
+        circle(canvas, x, y + scale, 3.5 * scale, "", color)
     elif mode == "tick":
         line((-7, 0), (-2, 5), (7, -5))
     elif mode == "back":
         line((-8, 0), (8, 0))
         line((-1, -7), (-8, 0), (-1, 7))
     elif mode == "idle":
-        circle(canvas, x, y, 4*scale, "", "#cfced1")
+        circle(canvas, x, y, 4 * scale, "", "#cfced1")
     elif mode == "draw":
         line((-8, 8), (-7, 3), (4, -8), (8, -4), (-3, 7), (-8, 8))
         line((1, -5), (5, -1))

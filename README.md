@@ -14,6 +14,20 @@ python3.12 -m venv .venv
 
 Pass `--camera INDEX` to select a camera. The default index is `0`. To try another camera, run `.venv/bin/python luma.py --camera 1`.
 
+## Reading the code
+
+Start in [luma.py](luma.py). Use your editor’s symbol search to jump to `main`, then `run`, then `process_frame`. The first two set up the app. Tk calls `refresh` repeatedly, and each call processes one camera frame.
+
+Follow a pinch through the app in this order.
+
+1. **Find the hand.** In `track_hands`, MediaPipe sees the full mirrored frame. Each hand becomes an array of 21 rows, one per landmark. The columns hold x, y and scaled depth. Subtracting the crop offsets makes (0, 0) the top left of the visible preview.
+2. **Recognize the pinch.** In [gestures.py](gestures.py), `gesture` compares the distance between thumb tip (4) and index tip (8) with palm size. This lets you move closer to the camera. The pinch can open slightly during a stroke without ending it.
+3. **Decide who gets the hand.** In `route_input`, [ui.py](ui.py) gets the first chance to use the pinch. `Menu.update` returns the hands it captured. A pinch that clicked a button stays blocked until release so it cannot leave a dot on the board.
+4. **Draw the line.** In [board.py](board.py), `Board.update` keeps a separate `Pen` for each hand. `draw` saves the first position as `pending`. The next reading lets `ink_sample` check for a tracking jump before committing the pending position to the ink layer.
+5. **Show the result.** `render_preview` prepares the background and calls `Board.update`. The board overlays ink, the fading laser and gesture indicators. `Window.show` adds the toolbar and countdown in Tk.
+
+To understand exports, compare `Board.paint` with `Board.render`. Only `paint` is needed to put permanent ink on a clean background. The laser and hand indicators are added later for display.
+
 ## Gestures
 
 Use either hand or both at once.

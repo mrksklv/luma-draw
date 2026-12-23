@@ -7,37 +7,44 @@ import cv2
 import mediapipe as mp
 import numpy as np
 
-from board import Board, HOLD, PEN_GAP, YELLOW
+from board import HOLD, PEN_GAP, YELLOW, Board
 from gestures import gesture, pinch_center
 from ui import Window
 
 PREVIEW_MARGIN = 0.08
 
-def presentation(frame, window, board, hands):
+
+def render_preview(frame, window, board, hands):
     view = window.menu.view
     if view == "Camera":
         return board.update(frame, hands)
 
     h, w = frame.shape[:2]
     margin = max(1, min(w, h) // 40)
-    inset = cv2.resize(frame, (w//5, h//5), interpolation=cv2.INTER_AREA)
+    inset = cv2.resize(frame, (w // 5, h // 5), interpolation=cv2.INTER_AREA)
     if view == "Image":
         frame[:] = window.background
     else:
         frame[:] = 255 if view == "White" else 0
-    x, y = w - margin - w//5, h - margin - h//5
-    frame[y:h-margin, x:w-margin] = inset
-    cv2.rectangle(frame, (x, y), (w-margin-1, h-margin-1), (100, 100, 100), 2)
+    x, y = w - margin - w // 5, h - margin - h // 5
+    frame[y : h - margin, x : w - margin] = inset
+    cv2.rectangle(
+        frame, (x, y), (w - margin - 1, h - margin - 1), (100, 100, 100), 2
+    )
     result = board.update(frame, hands)
     for side, points in hands.items():
-        if side not in board.pens and side not in board.wipes and side not in board.fists:
+        if (
+            side not in board.pens
+            and side not in board.wipes
+            and side not in board.fists
+        ):
             center = tuple(pinch_center(points).astype(int))
             cv2.circle(frame, center, 8, (32, 32, 32), -1, cv2.LINE_AA)
             cv2.circle(frame, center, 6, YELLOW, -1, cv2.LINE_AA)
     return result
 
 
-def read_frame(camera) -> cv2.typing.MatLike:
+def read_frame(camera):
     ok, frame = camera.read()
     if not ok:
         raise SystemExit(
@@ -62,14 +69,17 @@ def track_hands(tracker, frame, left, top):
         hands[side] = points * (width, height, width) - (left, top, 0)
     return hands
 
+
 def route_input(window, board, hands, preview):
     """Let the toolbar claim hands before the board sees them."""
     now = monotonic()
-    drawing = {side for side, pen in board.pens.items() if now - pen.seen < PEN_GAP}
+    drawing = {
+        side for side, pen in board.pens.items() if now - pen.seen < PEN_GAP
+    }
     pinches = {
         side
-        for side, p in hands.items()
-        if gesture(p, side in window.menu.pinches) == "draw"
+        for side, points in hands.items()
+        if gesture(points, side in window.menu.pinches) == "draw"
     }
     size = window.view.winfo_width(), window.view.winfo_height()
     captured = window.menu.update(hands, pinches, drawing, preview.shape, size)
@@ -78,6 +88,7 @@ def route_input(window, board, hands, preview):
         board.pens.pop(side, None)
     return pinches
 
+
 def export_drawing(request, window, board, preview):
     if request == "image":
         image = window.background.copy()
@@ -85,6 +96,7 @@ def export_drawing(request, window, board, preview):
         image = np.full_like(preview, 255 if request == "white" else 0)
     board.paint(image)
     window.save_image(image)
+
 
 def show_countdown(window, board, preview, pinches, elapsed):
     """Freeze ink and keep held pinches blocked until release."""
@@ -101,12 +113,13 @@ def show_countdown(window, board, preview, pinches, elapsed):
     window.show(preview, "idle", progress)
     return False
 
+
 def run(camera, tracker):
     first = read_frame(camera)
     height, width = first.shape[:2]
     top = round(height * PREVIEW_MARGIN)
     left = round(width * PREVIEW_MARGIN)
-    preview_region = np.s_[top:height - top, left:width - left]
+    preview_region = np.s_[top : height - top, left : width - left]
     preview = first[preview_region]
     board = Board(preview)
     window = Window(preview.shape[1], preview.shape[0], board.clear)
@@ -116,7 +129,7 @@ def run(camera, tracker):
         process_frame()
         window.after(1, refresh)
 
-    def process_frame() -> None:
+    def process_frame():
         nonlocal photo_started
         frame_time = monotonic()
         frame = read_frame(camera)
@@ -147,9 +160,11 @@ def run(camera, tracker):
                 return
 
         if photo_started is None:
-            mode, progress = presentation(preview, window, board, hands)
+            mode, progress = render_preview(preview, window, board, hands)
             window.show(preview, mode, progress)
-        elif show_countdown(window, board, preview, pinches, frame_time - photo_started):
+        elif show_countdown(
+            window, board, preview, pinches, frame_time - photo_started
+        ):
             photo_started = None
 
     window.after(0, refresh)
@@ -159,7 +174,7 @@ def run(camera, tracker):
         window.destroy()
 
 
-def main() -> None:
+def main():
     parser = ArgumentParser(description="Draw over a mirrored webcam feed.")
     parser.add_argument(
         "--camera",

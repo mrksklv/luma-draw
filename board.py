@@ -2,8 +2,10 @@
 
 from dataclasses import dataclass
 from time import monotonic
+
 import cv2
 import numpy as np
+
 from gestures import BASES, TIPS, gesture, palm_size, pinch_center
 
 HOLD = 2
@@ -17,20 +19,14 @@ LASER_RADIUS = 8
 LASER_DURATION = 1.5
 
 
-def stroke(
-    ink: cv2.typing.MatLike,
-    start: np.ndarray,
-    end: np.ndarray,
-    color: str,
-    thickness: int,
-) -> None:
+def stroke(ink, start, end, color, thickness):
     # shift=4 gives OpenCV four fractional bits for subpixel positioning.
     a, b = np.rint(np.array([start, end]) * 16).astype(np.int32)
     bgr = tuple(bytes.fromhex(color[1:])[::-1])
     cv2.line(ink, a, b, bgr, thickness, shift=4)
 
 
-def wipe(mask: cv2.typing.MatLike, points: np.ndarray) -> None:
+def wipe(mask, points):
     points = points[:, :2]
     center = points[BASES].mean(axis=0)
     # Give the two middle fingers more influence over eraser direction.
@@ -46,6 +42,7 @@ def wipe(mask: cv2.typing.MatLike, points: np.ndarray) -> None:
 @dataclass
 class Pen:
     """pending waits for the next reading. point is the last confirmed position."""
+
     pending: np.ndarray
     seen: float
     point: np.ndarray | None = None
@@ -53,19 +50,19 @@ class Pen:
 
 
 class Board:
-    def __init__(self, frame: cv2.typing.MatLike) -> None:
+    def __init__(self, frame):
         self.ink = np.full_like(frame, EMPTY)
         self.laser = False
         self.trail = []
         self.color = "#000000"
         self.thickness = 6
-        self.pens: dict[str, Pen] = {}
+        self.pens = {}
         self.fists = {}
         self.wipes = {}
         self.confirm_until = 0
         self.cleared = False
 
-    def clear(self) -> None:
+    def clear(self):
         self.ink[:] = EMPTY
         self.trail.clear()
         self.pens.clear()
@@ -82,15 +79,15 @@ class Board:
         alpha = np.zeros(frame.shape[:2], np.uint8)
         for timestamp, start, end in self.trail:
             strength = round(255 * (1 - (now - timestamp) / LASER_DURATION))
-            cv2.line(alpha, start, end, strength, 2*LASER_RADIUS, cv2.LINE_AA)
+            cv2.line(alpha, start, end, strength, 2 * LASER_RADIUS, cv2.LINE_AA)
         x, y, w, h = cv2.boundingRect(alpha)
-        alpha = alpha[y:y+h, x:x+w]
-        frame = frame[y:y+h, x:x+w]
+        alpha = alpha[y : y + h, x : x + w]
+        frame = frame[y : y + h, x : x + w]
         pixels = alpha > 0
         weight = alpha[pixels, None].astype(np.float32) / 255
-        frame[pixels] = frame[pixels]*(1-weight) + weight*(0, 0, 255)
+        frame[pixels] = frame[pixels] * (1 - weight) + weight * (0, 0, 255)
 
-    def ink_sample(self, pen: Pen, following: np.ndarray, palm: float) -> None:
+    def ink_sample(self, pen, following, palm):
         start = pen.point
         sample = pen.pending
         if start is None:
@@ -100,14 +97,17 @@ class Board:
             backtrack = np.linalg.norm(sample - following)
             # A large excursion that returns in one sample is usually a tracking jump.
             excursion = min(travel, backtrack)
-            if excursion > 0.85 * palm and np.linalg.norm(following - start) < 0.45 * excursion:
+            if (
+                excursion > 0.85 * palm
+                and np.linalg.norm(following - start) < 0.45 * excursion
+            ):
                 return
             gain = min(1.0, max(0.3, travel / (0.18 * palm)))
             sample = start + gain * (sample - start)
         stroke(self.ink, start, sample, self.color, self.thickness)
         pen.point = sample
 
-    def draw(self, previous, points, point, now) -> Pen:
+    def draw(self, previous, points, point, now):
         if self.laser:
             start = previous.pending if previous is not None else point
             self.trail.append((now, tuple(start.astype(int)), tuple(point.astype(int))))
@@ -122,10 +122,9 @@ class Board:
             previous.unsure = False
             return previous
 
-    def update(
-        self, frame: cv2.typing.MatLike, hands: dict[str, np.ndarray]
-    ) -> tuple[str, float | None]:
+    def update(self, frame, hands):
         now = monotonic()
+        # Keep a stroke alive across brief tracking gaps. Visible hands must renew it below.
         pens = {
             side: pen for side, pen in self.pens.items() if now - pen.seen < PEN_GAP
         }
@@ -134,7 +133,9 @@ class Board:
         mode = "idle"
         for side, points in hands.items():
             previous = pens.pop(side, None)
-            action = gesture(points, previous is not None and previous.point is not None)
+            action = gesture(
+                points, previous is not None and previous.point is not None
+            )
             point = pinch_center(points)
             if action == "clear":
                 fists[side] = self.fists.get(side, now)
@@ -153,7 +154,12 @@ class Board:
                 pens[side] = previous
                 if mode == "idle":
                     mode = "draw"
-            if not self.laser and side not in pens and previous is not None and previous.point is not None:
+            if (
+                not self.laser
+                and side not in pens
+                and previous is not None
+                and previous.point is not None
+            ):
                 self.ink_sample(previous, point, palm_size(points))
 
         self.pens = pens
@@ -183,9 +189,7 @@ class Board:
         self.ink[mask != 0] = EMPTY
         self.paint(frame)
         self.show_trail(frame, now)
-        contours, _ = cv2.findContours(
-            mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-        )
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         cv2.drawContours(frame, contours, -1, YELLOW, 3, cv2.LINE_AA)
         for side in self.pens.keys() & hands.keys():
             if self.laser:
