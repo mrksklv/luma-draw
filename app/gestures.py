@@ -44,11 +44,11 @@ def gesture(points, drawing=False):
     if distance(INDEX_TIP, 20) < 1.25 * palm \
     and all(
         distance(WRIST, i) > distance(WRIST, i - 2) + 0.35 * palm
-        for i in TIPS
+        for i in TIPS # can be done with numpy
     ):
         return "wipe"
 
-    # pinch is too small to be a draw gesture
+    # pinch is too small to be a draw gesture but like idk lol
     if drawing and pinch < 0.70 * palm:
         return "uncertain"
     return "idle"
