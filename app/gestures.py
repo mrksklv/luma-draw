@@ -7,6 +7,7 @@ THUMB_TIP = 4
 INDEX_TIP = 8
 BASES = [5, 9, 13, 17]
 TIPS = [8, 12, 16, 20]
+MIDDLE_JOINTS = [6, 10, 14, 18]
 
 
 def pinch_center(points):
@@ -27,8 +28,9 @@ def gesture(points, drawing=False):
         return np.linalg.norm(points[a] - points[b])
 
     palm = palm_size(points)
-    # every fingertip is closer to the wrist than the base
-    folded = all(distance(WRIST, i) < distance(WRIST, i - 2) for i in TIPS)
+    tip_distances = np.linalg.norm(points[TIPS] - points[WRIST], axis=1)
+    joint_distances = np.linalg.norm(points[MIDDLE_JOINTS] - points[WRIST], axis=1)
+    folded = np.all(tip_distances < joint_distances)
     pinch = distance(THUMB_TIP, INDEX_TIP)
     knuckle = distance(THUMB_TIP, 6)
 
@@ -40,11 +42,8 @@ def gesture(points, drawing=False):
     if pinch < (0.56 if drawing else 0.41) * palm:
         return "draw"
 
-    # index tip close to the wrist and all tips are closer to the wrist than their bases
-    if distance(INDEX_TIP, 20) < 1.25 * palm \
-    and all(
-        distance(WRIST, i) > distance(WRIST, i - 2) + 0.35 * palm
-        for i in TIPS # can be done with numpy
+    if distance(INDEX_TIP, 20) < 1.25 * palm and np.all(
+        tip_distances > joint_distances + 0.35 * palm
     ):
         return "wipe"
 
