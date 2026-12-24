@@ -2,13 +2,12 @@
 
 import math
 import tkinter as tk
+from pathlib import Path
 from time import monotonic
 from tkinter import filedialog, messagebox
 
 import cv2
 import numpy as np
-from PIL import Image, ImageOps, ImageTk
-
 from board import HOLD
 from gestures import BASES, pinch_center
 
@@ -19,7 +18,7 @@ COLORS = (
     "#ffffff",
     "#ff5252",
     "#ff913d",
-    YELLOW,
+    '#ffd54a',
     "#41ce82",
     "#428aff",
     "#ad78ff",
@@ -53,7 +52,9 @@ class Menu:
         return ("image" if self.view == "Image" else "photo", "white", "black")
 
     def update(self, hands, pinches, drawing, shape, size):
-        """Return hands the board should ignore, including pinches held after a click."""
+        """
+        Return hands the board ignores, including pinches held after a click
+        """
         pointers, exports, captured = self.find_pointers(
             hands, pinches, drawing, shape, size
         )
@@ -78,7 +79,9 @@ class Menu:
         # Coordinates relative to the resting toolbar center.
         def project(point):
             x, y = point[:2]
-            return (x - shape[1] / 2) * scale, (y - shape[0]) * scale + TOOLBAR_OFFSET
+            return (x - shape[1] / 2) * scale, (
+                y - shape[0]
+            ) * scale + TOOLBAR_OFFSET
 
         def inside(point):
             top = -self.unit - 24 if self.pointer else -60
@@ -94,7 +97,11 @@ class Menu:
             palm = project(points[BASES].mean(axis=0))
             dx = self.export_x - cursor[0]
             dy = cursor[1] - self.export_y
-            span = (len(self.exports) - 1) * self.export_step if self.export_open else 0
+            span = (
+                (len(self.exports) - 1) * self.export_step
+                if self.export_open
+                else 0
+            )
             if self.dragging and side == self.owner and side in pinches:
                 pointers[side] = cursor
             elif -48 <= dx <= span + 48 and abs(dy) <= 48:
@@ -133,9 +140,14 @@ class Menu:
         delta = (now - self.last_frame) / 0.18
         self.last_frame = now
         bottom = self.pointer and not self.export_open
-        self.expansion = min(1, max(0, self.expansion + (delta if bottom else -delta)))
+        self.expansion = min(
+            1, max(0, self.expansion + (delta if bottom else -delta))
+        )
         self.export_amount = min(
-            1, max(0, self.export_amount + (delta if self.export_open else -delta))
+            1,
+            max(
+                0, self.export_amount + (delta if self.export_open else -delta)
+            ),
         )
 
     def select(self, x, clicked):
@@ -251,7 +263,9 @@ class Menu:
                 if self.page == "Board":
                     if active:
                         circle(canvas, cx, cy, step * 0.52, YELLOW)
-                    circle(canvas, cx, cy, step * 0.44, name.lower(), "#89888c")
+                    circle(
+                        canvas, cx, cy, step * 0.44, name.lower(), "#89888c"
+                    )
                     continue
                 selected = self.view == name or (
                     name == "Board" and self.view in VIEWS["Board"]
@@ -280,14 +294,29 @@ class Menu:
                     circle(canvas, cx, cy, step * 0.38, DARK)
                 circle(canvas, cx, cy, step * 0.33, color, "#646366")
                 if color == self.color:
-                    icon(canvas, cx, cy, "tick", step / 45, "white" if i == 0 else DARK)
+                    icon(
+                        canvas,
+                        cx,
+                        cy,
+                        "tick",
+                        step / 45,
+                        "white" if i == 0 else DARK,
+                    )
         else:
             start, end = x - 2.8 * step, x + 3.6 * step
             taper(canvas, start, end, cy, step * 0.16, "#e1dfe3")
             knob = start + (end - start) * (self.thickness - 1) / 39
             circle(canvas, knob, cy, step * 0.42, DARK)
-            circle(canvas, knob, cy, step * 0.38, YELLOW if self.dragging else "white")
-            circle(canvas, knob, cy, step * (0.045 + self.thickness / 240), DARK)
+            circle(
+                canvas,
+                knob,
+                cy,
+                step * 0.38,
+                YELLOW if self.dragging else "white",
+            )
+            circle(
+                canvas, knob, cy, step * (0.045 + self.thickness / 240), DARK
+            )
 
     def draw_export(self, canvas, x, y):
         t = self.export_amount
@@ -316,8 +345,53 @@ class Menu:
             active = self.target == self.exports[0]
             circle(canvas, x, y, radius * 0.7, YELLOW if active else "#403f42")
             icon(
-                canvas, x, y, self.exports[0], radius / 24, DARK if active else "white"
+                canvas,
+                x,
+                y,
+                self.exports[0],
+                radius / 24,
+                DARK if active else "white",
             )
+
+
+def load_background(path, size):
+    data = Path(path).read_bytes()
+    encoded = np.frombuffer(data, dtype=np.uint8)
+    if not encoded.size:
+        raise ValueError("The image file is empty.")
+
+    # The color decoder applies EXIF orientation to camera JPEGs.
+    flags = cv2.IMREAD_COLOR if data.startswith(b"\xff\xd8") else cv2.IMREAD_UNCHANGED
+    picture = cv2.imdecode(encoded, flags)
+    if picture is None:
+        raise ValueError("The image is corrupt or uses an unsupported format.")
+
+    if picture.dtype == np.uint16:
+        picture = (picture >> 8).astype(np.uint8)
+    elif picture.dtype != np.uint8:
+        picture = np.clip(picture, 0, 255).astype(np.uint8)
+
+    if picture.ndim == 2:
+        picture = cv2.cvtColor(picture, cv2.COLOR_GRAY2BGR)
+    elif picture.shape[2] == 4:
+        # Composite over white before resizing so transparent edges blend in.
+        colors = picture[:, :, :3].astype(np.uint16)
+        alpha = picture[:, :, 3:]
+        picture = (255 - ((255 - colors) * alpha + 127) // 255).astype(np.uint8)
+
+    width, height = size
+    source_height, source_width = picture.shape[:2]
+    scale = min(width / source_width, height / source_height)
+    fitted_width = max(1, round(source_width * scale))
+    fitted_height = max(1, round(source_height * scale))
+    interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_LANCZOS4
+    fitted = cv2.resize(
+        picture, (fitted_width, fitted_height), interpolation=interpolation
+    )
+    background = np.full((height, width, 3), 255, dtype=np.uint8)
+    x, y = (width - fitted_width) // 2, (height - fitted_height) // 2
+    background[y : y + fitted_height, x : x + fitted_width] = fitted
+    return background
 
 
 class Window(tk.Tk):
@@ -353,15 +427,12 @@ class Window(tk.Tk):
         if not path:
             return
         try:
-            with Image.open(path) as source:
-                picture = ImageOps.exif_transpose(source).convert("RGBA")
-                picture = ImageOps.pad(picture, size, method=Image.Resampling.LANCZOS)
-                base = Image.new("RGB", size, "white")
-                base.paste(picture, mask=picture.getchannel("A"))
-                self.background = cv2.cvtColor(np.asarray(base), cv2.COLOR_RGB2BGR)
-                self.menu.view = "Image"
-        except (OSError, Image.DecompressionBombError) as error:
-            messagebox.showerror("Could not open image", str(error), parent=self)
+            self.background = load_background(path, size)
+            self.menu.view = "Image"
+        except (OSError, ValueError, cv2.error) as error:
+            messagebox.showerror(
+                "Could not open image", str(error), parent=self
+            )
 
     def save_image(self, frame):
         path = filedialog.asksaveasfilename(
@@ -373,11 +444,14 @@ class Window(tk.Tk):
         )
         if path:
             try:
-                Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)).save(
-                    path, "PNG"
+                ok, png = cv2.imencode(".png", frame)
+                if not ok:
+                    raise OSError("Could not encode the drawing as PNG.")
+                Path(path).write_bytes(png.tobytes())
+            except (OSError, cv2.error) as error:
+                messagebox.showerror(
+                    "Could not save drawing", str(error), parent=self
                 )
-            except OSError as error:
-                messagebox.showerror("Could not save drawing", str(error), parent=self)
 
     def show(self, frame, mode, progress):
         canvas = self.view
@@ -387,9 +461,10 @@ class Window(tk.Tk):
         scale = min(w / frame.shape[1], h / frame.shape[0])
         if scale != 1:
             frame = cv2.resize(frame, None, fx=scale, fy=scale)
-        self.photo = ImageTk.PhotoImage(
-            Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-        )
+        height, width = frame.shape[:2]
+        header = f"P6\n{width} {height}\n255\n".encode("ascii")
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        self.photo = tk.PhotoImage(data=header + rgb.tobytes(), format="PPM")
         x, y = w // 2, h // 2
         canvas.delete("all")
         canvas.create_image(x, y, image=self.photo)
@@ -423,12 +498,22 @@ class Window(tk.Tk):
 
 
 def circle(canvas, x, y, r, fill, outline=""):
-    canvas.create_oval(x - r, y - r, x + r, y + r, fill=fill, outline=outline, width=2)
+    canvas.create_oval(
+        x - r, y - r, x + r, y + r, fill=fill, outline=outline, width=2
+    )
 
 
 def taper(canvas, start, end, y, radius, color):
     canvas.create_polygon(
-        start, y - 1, end, y - radius, end, y + radius, start, y + 1, fill=color
+        start,
+        y - 1,
+        end,
+        y - radius,
+        end,
+        y + radius,
+        start,
+        y + 1,
+        fill=color,
     )
     circle(canvas, end, y, radius, color)
 

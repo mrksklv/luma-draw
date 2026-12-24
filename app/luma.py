@@ -1,12 +1,10 @@
 """Start Luma and coordinate one mirrored camera frame at a time."""
 
-from argparse import ArgumentParser
 from time import monotonic
 
 import cv2
 import mediapipe as mp
 import numpy as np
-
 from board import HOLD, PEN_GAP, YELLOW, Board
 from gestures import gesture, pinch_center
 from ui import Window
@@ -45,6 +43,7 @@ def render_preview(frame, window, board, hands):
 
 
 def read_frame(camera):
+    """Read a frame from the camera and return it flipped horizontally"""
     ok, frame = camera.read()
     if not ok:
         raise SystemExit(
@@ -54,14 +53,14 @@ def read_frame(camera):
 
 
 def track_hands(tracker, frame, left, top):
-    """Track on the full frame, then shift the origin to the cropped preview."""
+    """Track on the full frame, then shift the origin to the cropped preview"""
     height, width = frame.shape[:2]
     result = tracker.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
     hands = {}
     for label, hand in zip(
         result.multi_handedness or [], result.multi_hand_landmarks or []
     ):
-        # Use depth for the gesture, with less weight than the image coordinates.
+        # Use depth for the gesture with less weight than the image coordinates
         points = np.array([(p.x, p.y, 0.65 * p.z) for p in hand.landmark])
         side = label.classification[0].label
         if side in hands:
@@ -175,23 +174,11 @@ def run(camera, tracker):
 
 
 def main():
-    parser = ArgumentParser(description="Draw over a mirrored webcam feed.")
-    parser.add_argument(
-        "--camera",
-        type=int,
-        default=0,
-        metavar="INDEX",
-        help="camera device index (default: %(default)s)",
-    )
-    args = parser.parse_args()
-    if args.camera < 0:
-        parser.error("--camera requires a non-negative device index")
-
-    camera = cv2.VideoCapture(args.camera)
+    camera = cv2.VideoCapture(0)
     try:
         if not camera.isOpened():
             raise SystemExit(
-                f"Cannot open camera {args.camera}. Check the device index and camera access."
+                "Cannot open the camera. Check camera access and try again."
             )
         with mp.solutions.hands.Hands(
             max_num_hands=2, min_detection_confidence=0.3

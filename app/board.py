@@ -5,21 +5,24 @@ from time import monotonic
 
 import cv2
 import numpy as np
-
 from gestures import BASES, TIPS, gesture, palm_size, pinch_center
 
 HOLD = 2
 WIPE_DELAY = 0.2
-# OpenCV uses BGR. Reserve near-black for transparency so black ink is visible.
 YELLOW = (74, 213, 255)
-EMPTY = (1, 1, 1)
+EMPTY = (
+    1,
+    1,
+    1,
+)  # Reserve near-black for transparency so black ink is visible
 PEN_GAP = 0.15
 
 LASER_RADIUS = 8
-LASER_DURATION = 1.5
+LASER_DURATION = 2
 
 
 def stroke(ink, start, end, color, thickness):
+    """Draw a line of ink from start to end with the given color and thickness."""
     # shift=4 gives OpenCV four fractional bits for subpixel positioning.
     a, b = np.rint(np.array([start, end]) * 16).astype(np.int32)
     bgr = tuple(bytes.fromhex(color[1:])[::-1])
@@ -27,6 +30,7 @@ def stroke(ink, start, end, color, thickness):
 
 
 def wipe(mask, points):
+    """Erase ink along the given points by drawing a line from the center to the tips."""
     points = points[:, :2]
     center = points[BASES].mean(axis=0)
     # Give the two middle fingers more influence over eraser direction.
@@ -41,11 +45,9 @@ def wipe(mask, points):
 
 @dataclass
 class Pen:
-    """pending waits for the next reading. point is the last confirmed position."""
-
-    pending: np.ndarray
+    pending: np.ndarray  # waits for the next reading
     seen: float
-    point: np.ndarray | None = None
+    point: np.ndarray | None = None  # last confirmed position
     unsure: bool = False
 
 
@@ -79,7 +81,9 @@ class Board:
         alpha = np.zeros(frame.shape[:2], np.uint8)
         for timestamp, start, end in self.trail:
             strength = round(255 * (1 - (now - timestamp) / LASER_DURATION))
-            cv2.line(alpha, start, end, strength, 2 * LASER_RADIUS, cv2.LINE_AA)
+            cv2.line(
+                alpha, start, end, strength, 2 * LASER_RADIUS, cv2.LINE_AA
+            )
         x, y, w, h = cv2.boundingRect(alpha)
         alpha = alpha[y : y + h, x : x + w]
         frame = frame[y : y + h, x : x + w]
@@ -95,7 +99,7 @@ class Board:
         else:
             travel = np.linalg.norm(sample - start)
             backtrack = np.linalg.norm(sample - following)
-            # A large excursion that returns in one sample is usually a tracking jump.
+            # A large excursion that returns in one sample is a tracking jump
             excursion = min(travel, backtrack)
             if (
                 excursion > 0.85 * palm
@@ -110,12 +114,14 @@ class Board:
     def draw(self, previous, points, point, now):
         if self.laser:
             start = previous.pending if previous is not None else point
-            self.trail.append((now, tuple(start.astype(int)), tuple(point.astype(int))))
+            self.trail.append(
+                (now, tuple(start.astype(int)), tuple(point.astype(int)))
+            )
             return Pen(point, now, point=point)
         elif previous is None:
             return Pen(point, now)
         else:
-            # Confirm the pinch and use the newer sample to check the pending one.
+            # Confirm the pinch and use the newer sample to check pending one
             self.ink_sample(previous, point, palm_size(points))
             previous.pending = point
             previous.seen = now
@@ -124,9 +130,11 @@ class Board:
 
     def update(self, frame, hands):
         now = monotonic()
-        # Keep a stroke alive across brief tracking gaps. Visible hands must renew it below.
+        # Keep a stroke alive across brief tracking gaps hands, renew visible hands below
         pens = {
-            side: pen for side, pen in self.pens.items() if now - pen.seen < PEN_GAP
+            side: pen
+            for side, pen in self.pens.items()
+            if now - pen.seen < PEN_GAP
         }
         fists, wipes = {}, {}
         mask = np.zeros(frame.shape[:2], np.uint8)
@@ -148,7 +156,11 @@ class Board:
                 pens[side] = self.draw(previous, points, point, now)
                 if mode == "idle":
                     mode = "draw"
-            elif action == "uncertain" and previous is not None and not previous.unsure:
+            elif (
+                action == "uncertain"
+                and previous is not None
+                and not previous.unsure
+            ):
                 # Preserve the stroke through one borderline pinch reading.
                 previous.unsure = True
                 pens[side] = previous
@@ -189,7 +201,9 @@ class Board:
         self.ink[mask != 0] = EMPTY
         self.paint(frame)
         self.show_trail(frame, now)
-        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contours, _ = cv2.findContours(
+            mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+        )
         cv2.drawContours(frame, contours, -1, YELLOW, 3, cv2.LINE_AA)
         for side in self.pens.keys() & hands.keys():
             if self.laser:

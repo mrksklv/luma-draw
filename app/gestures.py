@@ -2,7 +2,6 @@
 
 import numpy as np
 
-# MediaPipe numbers the four non-thumb fingers in groups of four.
 WRIST = 0
 THUMB_TIP = 4
 INDEX_TIP = 8
@@ -15,7 +14,7 @@ def pinch_center(points):
 
 
 def palm_size(points):
-    """Estimate hand scale in pixels, even when the palm turns sideways."""
+    """Estimate hand scale in pixels, even when the palm turns sideways"""
     return max(
         1.0,
         np.linalg.norm(points[5] - points[17]),
@@ -28,21 +27,28 @@ def gesture(points, drawing=False):
         return np.linalg.norm(points[a] - points[b])
 
     palm = palm_size(points)
-    # The middle joint is two landmarks before each fingertip.
+    # every fingertip is closer to the wrist than the base
     folded = all(distance(WRIST, i) < distance(WRIST, i - 2) for i in TIPS)
     pinch = distance(THUMB_TIP, INDEX_TIP)
     knuckle = distance(THUMB_TIP, 6)
-    # A fist tucks the thumb against the knuckles instead of the index tip.
+
+    # the fist is folded and the thumb tip is close to the index's middle joint
     if folded and knuckle < 0.55 * palm and knuckle < pinch:
         return "clear"
-    # Separate start and release thresholds absorb fingertip tracking noise.
+
+    # when pinching, . bigger threshold for when it is already drawing.
     if pinch < (0.56 if drawing else 0.41) * palm:
         return "draw"
-    # Wiping requires straight fingers held close together.
-    if distance(INDEX_TIP, 20) < 1.25 * palm and all(
-        distance(WRIST, i) > distance(WRIST, i - 2) + 0.35 * palm for i in TIPS
+
+    # index tip close to the wrist and all tips are closer to the wrist than their bases
+    if distance(INDEX_TIP, 20) < 1.25 * palm \
+    and all(
+        distance(WRIST, i) > distance(WRIST, i - 2) + 0.35 * palm
+        for i in TIPS
     ):
         return "wipe"
+
+    # pinch is too small to be a draw gesture
     if drawing and pinch < 0.70 * palm:
         return "uncertain"
     return "idle"
