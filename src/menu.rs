@@ -1,10 +1,12 @@
-use crate::board::Brush;
+use crate::board::{Activity, Brush};
 use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 
 pub const GOLD: Color32 = Color32::from_rgb(255, 213, 74);
 pub const DARK: Color32 = Color32::from_rgb(32, 31, 35);
 const SOFT: Color32 = Color32::from_rgb(60, 59, 65);
 const WHITE: Color32 = Color32::WHITE;
+const SLIDER_START: f32 = -2.85;
+const SLIDER_END: f32 = 3.6;
 const COLORS: [Color32; 8] = [
     Color32::BLACK,
     WHITE,
@@ -37,7 +39,7 @@ enum Page {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
-    Undo,
+    Guide,
     Import,
     Export(View),
     Retry,
@@ -86,17 +88,57 @@ impl Layout {
     fn export(self, index: usize) -> Pos2 {
         self.save - Vec2::X * self.step * index as f32
     }
+
+    fn help(self) -> Pos2 {
+        pos2(2. * self.center.x - self.save.x, self.save.y)
+    }
+
+    pub fn over_help(self, p: Pos2) -> bool {
+        self.help().distance(p) <= 0.5 * self.step
+    }
+
+    pub fn help_button(self, painter: &Painter, close: bool, hover: Option<Pos2>) {
+        let hot = hover.is_some_and(|p| self.over_help(p));
+        let fg = if hot { DARK } else { WHITE };
+        let bg = if hot {
+            GOLD
+        } else if close {
+            SOFT
+        } else {
+            DARK
+        };
+        let c = self.help();
+        painter.circle_filled(c, self.step * 0.39, bg);
+        if close {
+            for dx in [-0.13, 0.13] {
+                let v = vec2(dx, 0.13) * self.step;
+                painter.line_segment([c - v, c + v], Stroke::new(0.045 * self.step, fg));
+            }
+        } else {
+            painter.text(
+                c,
+                Align2::CENTER_CENTER,
+                "?",
+                FontId::proportional(self.step * 0.5),
+                fg,
+            );
+        }
+    }
 }
 
 impl Menu {
     pub fn covers_palm(&self, layout: Layout, p: Pos2) -> bool {
         let delta = (p - layout.center) / layout.step;
-        let width = if self.page != Page::Tools { 4.7 } else { 2.65 };
-        delta.x.abs() <= width && delta.y.abs() <= 0.88
+        let (width, height) = match (self.active, self.page) {
+            (false, _) => (0.84, 0.48),
+            (true, Page::Tools) => (3.15, 0.73),
+            _ => (4.7, 0.88),
+        };
+        delta.x.abs() <= width && delta.y.abs() <= height
     }
 
     pub fn hit(&self, layout: Layout, p: Pos2) -> bool {
-        self.covers_palm(layout, p) || self.over_export(layout, p)
+        self.covers_palm(layout, p) || self.over_export(layout, p) || layout.over_help(p)
     }
 
     fn over_export(&self, layout: Layout, p: Pos2) -> bool {
@@ -173,32 +215,42 @@ impl Menu {
         let p = pointer.position.unwrap();
         self.drag &= pointer.down;
         let was_open = self.export;
+        let was_active = self.active;
         self.export = !self.drag && self.over_export(layout, p);
+        if !self.drag && layout.over_help(p) {
+            self.page = Page::Tools;
+            self.active = false;
+            return (captured, pointer.pressed.then_some(Action::Guide));
+        }
         self.active = !self.export;
         let mut action = None;
         if self.export {
             self.page = Page::Tools;
             if was_open && pointer.pressed {
-                let index = ((layout.save.x - p.x) / layout.step).round() as i32;
-                action = match index {
-                    0 if self.view == View::Image => Some(Action::Export(View::Image)),
-                    0 if camera => Some(Action::Export(View::Camera)),
-                    0 => Some(Action::Export(self.view)),
-                    1 => Some(Action::Export(View::White)),
-                    2 => Some(Action::Export(View::Black)),
-                    _ => None,
-                };
+                action = Some(Action::Export(match self.export_index(layout) {
+                    0 if self.view == View::Image => View::Image,
+                    0 if camera => View::Camera,
+                    0 => self.view,
+                    1 => View::White,
+                    _ => View::Black,
+                }));
             }
         } else {
             let x = (p.x - layout.center.x) / layout.step;
             if self.page == Page::Width && (self.drag || (pointer.pressed && x >= -3.4)) {
                 self.drag = true;
-                self.brush.size = 1. + (39. * ((x + 2.85) / 6.45).clamp(0., 1.)).round();
-            } else if pointer.pressed {
+                let fraction = ((x - SLIDER_START) / (SLIDER_END - SLIDER_START)).clamp(0., 1.);
+                self.brush.width = 1 + (99. * fraction).round() as u8;
+            } else if was_active && pointer.pressed {
                 action = self.select(x, camera);
             }
         }
         (captured, action)
+    }
+
+    fn export_index(&self, layout: Layout) -> usize {
+        let x = self.hover.unwrap_or(layout.save).x;
+        (((layout.save.x - x) / layout.step).round() as usize).min(2)
     }
 
     fn select(&mut self, x: f32, camera: bool) -> Option<Action> {
@@ -211,12 +263,11 @@ impl Menu {
             return None;
         }
         match self.page {
-            Page::Tools => match x.round() as i32 {
-                -2 => return Some(Action::Undo),
-                -1 => self.brush.laser = !self.brush.laser,
-                0 => self.page = Page::Color,
-                1 => self.page = Page::Width,
-                2 => self.page = Page::Present,
+            Page::Tools => match x.floor() as i32 {
+                -2 => self.brush.laser = !self.brush.laser,
+                -1 => self.page = Page::Color,
+                0 => self.page = Page::Width,
+                1 => self.page = Page::Present,
                 _ => {}
             },
             Page::Color => {
@@ -245,25 +296,20 @@ impl Menu {
         None
     }
 
-    pub fn paint(&self, p: &Painter, l: Layout, camera: bool) {
+    pub fn paint(&self, p: &Painter, l: Layout, camera: bool, activity: Activity) {
+        l.help_button(p, false, self.hover);
         let s = l.step;
         let expand = p
             .ctx()
             .animate_bool_with_time("dock".into(), self.active, 0.13);
-        let h = s * (0.78 + 0.44 * expand);
-        let width = if self.page == Page::Tools { 5.2 } else { 9.1 };
+        let (width, h) = if self.page == Page::Tools {
+            (1.56 + 4.54 * expand, s * (0.8 + 0.32 * expand))
+        } else {
+            (9.1, 1.22 * s)
+        };
         pill(p, l.center, s * width, h, DARK);
         let hot = |pos: Pos2, r: f32| {
             self.hover.is_some_and(|v| (v.x - pos.x).abs() < s * r) && self.active
-        };
-        let text = |pos: Pos2, label: &str, size: f32, color| {
-            p.text(
-                pos,
-                Align2::CENTER_CENTER,
-                label,
-                FontId::proportional(s * size),
-                color,
-            );
         };
         let circle = |pos: Pos2, r: f32, c| {
             p.circle(pos, s * r, c, Stroke::new(1.4_f32, Color32::from_gray(135)));
@@ -274,43 +320,50 @@ impl Menu {
         }
         match self.page {
             Page::Tools => {
-                let items = [
-                    ("Undo", Icon::Undo),
-                    ("Laser", Icon::Laser),
-                    ("Color", Icon::Color),
-                    ("Width", Icon::Width),
-                    ("Present", Icon::Screen),
-                ];
-                for (i, (label, glyph)) in items.into_iter().enumerate() {
-                    let center = l.panel(i as f32 - 2.);
-                    let pos = center - vec2(0., s * 0.14 * expand);
-                    let active = hot(center, 0.5);
-                    let color = if active { GOLD } else { WHITE };
-                    if active {
-                        pill(p, center, 0.94 * s, h - 0.12 * s, SOFT);
+                let edge = 0.37 + 2.13 * expand;
+                let logo = l.panel(-edge);
+                for i in 0..4 {
+                    let v = Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4) * s * 0.18;
+                    let r = 0.039 * s;
+                    p.line_segment([logo - v, logo + v], Stroke::new(2. * r, GOLD));
+                    p.circle_filled(logo - v, r, GOLD);
+                    p.circle_filled(logo + v, r, GOLD);
+                }
+                let status = l.panel(edge);
+                let (glyph, fill, ink) = match activity {
+                    Activity::Idle => (Icon::Pen, SOFT, WHITE),
+                    Activity::Drawing => (Icon::Pen, GOLD, DARK),
+                    Activity::Wiping => (Icon::Eraser, GOLD, DARK),
+                    Activity::Clearing => (Icon::Clear, GOLD, DARK),
+                    Activity::Laser => (Icon::Laser, Color32::from_rgb(200, 40, 52), WHITE),
+                };
+                p.circle_filled(status, 0.31 * s, fill);
+                icon(p, status, s, glyph, ink);
+                let items = [Icon::Laser, Icon::Color, Icon::Width, Icon::Screen];
+                for (i, glyph) in items.into_iter().enumerate() {
+                    if expand <= 0.01 {
+                        break;
                     }
+                    let offset = i as f32 - 1.5;
+                    let pos = l.panel(offset * expand);
+                    let active = hot(l.panel(offset), 0.5);
+                    let unit = s * expand;
+                    let selected = matches!(glyph, Icon::Laser) && self.brush.laser;
+                    let fill = if active {
+                        GOLD
+                    } else if selected {
+                        Color32::from_rgb(200, 40, 52)
+                    } else {
+                        SOFT
+                    };
+                    p.circle_filled(pos, 0.42 * unit, fill);
+                    let color = if active { DARK } else { WHITE };
                     match glyph {
-                        Icon::Color => circle(pos, 0.19, self.brush.color),
-                        Icon::Laser => {
-                            if self.brush.laser {
-                                p.circle_filled(pos, 0.28 * s, Color32::from_rgb(200, 40, 52));
-                            }
-                            icon(
-                                p,
-                                pos,
-                                s,
-                                glyph,
-                                if self.brush.laser {
-                                    WHITE
-                                } else {
-                                    Color32::from_rgb(255, 83, 92)
-                                },
-                            );
+                        Icon::Color => circle(pos, 0.26 * expand, self.brush.color),
+                        Icon::Laser if !selected && !active => {
+                            icon(p, pos, unit, glyph, Color32::from_rgb(255, 83, 92));
                         }
-                        _ => icon(p, pos, s, glyph, color),
-                    }
-                    if expand > 0.7 {
-                        text(center + vec2(0., s * 0.31), label, 0.19, color);
+                        _ => icon(p, pos, unit, glyph, color),
                     }
                 }
             }
@@ -327,17 +380,26 @@ impl Menu {
                 }
             }
             Page::Width => {
-                let a = l.panel(-2.85);
-                let b = l.panel(3.6);
+                let a = l.panel(SLIDER_START);
+                let b = l.panel(SLIDER_END);
                 taper(p, a, b, 0.115 * s, WHITE);
-                let knob = a.lerp(b, (self.brush.size - 1.) / 39.);
+                let knob = a.lerp(b, self.brush.fraction());
                 p.circle_filled(knob, 0.4 * s, DARK);
                 p.circle_filled(knob, 0.36 * s, GOLD);
-                text(knob, &format!("{}", self.brush.size), 0.27, DARK);
+                p.text(
+                    knob,
+                    Align2::CENTER_CENTER,
+                    self.brush.width.to_string(),
+                    FontId::proportional(s * 0.27),
+                    DARK,
+                );
             }
             Page::Present => {
-                let labels = [if camera { "Camera" } else { "Connect" }, "Board", "Image"];
-                for (i, label) in labels.into_iter().enumerate() {
+                let camera_icon = if camera { Icon::Camera } else { Icon::Connect };
+                for (i, glyph) in [camera_icon, Icon::Screen, Icon::Picture]
+                    .into_iter()
+                    .enumerate()
+                {
                     let pos = l.panel(-2. + 2.5 * i as f32);
                     let active = hot(pos, 1.2);
                     pill(p, pos, s * 2.28, s * 0.83, if active { GOLD } else { SOFT });
@@ -346,10 +408,11 @@ impl Menu {
                         View::Image => 2,
                         _ => 1,
                     };
-                    text(
+                    icon(
+                        p,
                         pos,
-                        label,
-                        0.29,
+                        s * 1.35,
+                        glyph,
                         if active {
                             DARK
                         } else if selected == i {
@@ -372,11 +435,10 @@ impl Menu {
         }
         if self.export {
             pill(p, l.export(1), 3.16 * s, 1.14 * s, DARK);
+            let selected = self.export_index(l);
+            p.circle_stroke(l.export(selected), s * 0.415, Stroke::new(s * 0.06, GOLD));
             for (i, color) in [(1, WHITE), (2, Color32::BLACK)] {
                 let pos = l.export(i);
-                if self.hover.is_some_and(|v| (v.x - pos.x).abs() < s * 0.5) {
-                    p.circle_filled(pos, s * 0.44, GOLD);
-                }
                 circle(pos, 0.36, color);
             }
             let glyph = if self.view == View::Image {
@@ -386,7 +448,13 @@ impl Menu {
             } else {
                 Icon::Save
             };
-            icon(p, l.save, s * 1.35, glyph, GOLD);
+            icon(
+                p,
+                l.save,
+                s * 1.25,
+                glyph,
+                if selected == 0 { GOLD } else { WHITE },
+            );
         } else {
             pill(p, l.save, 0.78 * s, 0.78 * s, DARK);
             icon(p, l.save, s, Icon::Save, WHITE);
@@ -420,7 +488,10 @@ fn taper(p: &Painter, a: Pos2, b: Pos2, r: f32, color: Color32) {
 #[derive(Clone, Copy)]
 pub enum Icon {
     Back,
-    Undo,
+    Pen,
+    Eraser,
+    Clear,
+    Connect,
     Laser,
     Color,
     Width,
@@ -446,17 +517,42 @@ pub fn icon(p: &Painter, c: Pos2, size: f32, glyph: Icon, color: Color32) {
             line(&[(-8., 0.), (8., 0.)]);
             line(&[(-1., -7.), (-8., 0.), (-1., 7.)]);
         }
-        Icon::Undo => {
-            line(&[(-3., -10.), (-9., -4.), (-3., 2.)]);
+        Icon::Pen => {
             line(&[
-                (-9., -4.),
-                (3., -4.),
-                (7., -2.),
-                (9., 2.),
-                (7., 6.),
-                (3., 8.),
-                (-4., 8.),
+                (-8., 8.),
+                (-7., 3.),
+                (4., -8.),
+                (8., -4.),
+                (-3., 7.),
+                (-8., 8.),
             ]);
+            line(&[(1., -5.), (5., -1.)]);
+        }
+        Icon::Eraser => {
+            line(&[
+                (-5., 7.),
+                (-9., 3.),
+                (2., -8.),
+                (9., -1.),
+                (1., 7.),
+                (-5., 7.),
+                (9., 7.),
+            ]);
+            line(&[(-5., -1.), (2., 6.)]);
+        }
+        Icon::Clear => {
+            line(&[(-8., -5.), (8., -5.)]);
+            line(&[(-3., -8.), (3., -8.)]);
+            line(&[(-6., -5.), (-5., 8.), (5., 8.), (6., -5.)]);
+            for x in [-2., 2.] {
+                line(&[(x, -1.), (x, 4.)]);
+            }
+        }
+        Icon::Connect => {
+            icon(p, c, size, Icon::Camera, color);
+            p.circle_filled(at(8., 6.), 5.5 * u, DARK);
+            line(&[(8., 3.), (8., 9.)]);
+            line(&[(5., 6.), (11., 6.)]);
         }
         Icon::Laser => {
             p.circle_stroke(c, 9. * u, pen);
@@ -494,5 +590,55 @@ pub fn icon(p: &Painter, c: Pos2, size: f32, glyph: Icon, color: Color32) {
             p.circle_filled(at(-4., -4.), 1.5 * u, color);
         }
         Icon::Color => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn route(menu: &mut Menu, layout: Layout, position: Pos2, pressed: bool) -> Option<Action> {
+        let mut pointers = [Pointer::default(); 3];
+        pointers[2] = Pointer {
+            position: Some(position),
+            down: pressed,
+            pressed,
+        };
+        menu.route(layout, pointers, [false; 3], true).1
+    }
+
+    #[test]
+    fn slider_has_one_hundred_steps_and_maps_to_board_pixels() {
+        let layout = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(1000., 600.)));
+        let mut menu = Menu::default();
+        route(&mut menu, layout, layout.center, false);
+        route(&mut menu, layout, layout.panel(0.5), true);
+        for n in 1..=100 {
+            let t = f32::from(n - 1) / 99.;
+            let pos = layout.panel(SLIDER_START + t * (SLIDER_END - SLIDER_START));
+            route(&mut menu, layout, pos, false);
+            route(&mut menu, layout, pos, true);
+            assert_eq!(menu.brush.width, n);
+            assert_eq!(menu.brush.pixels(), 1. + 39. * t);
+        }
+    }
+
+    #[test]
+    fn export_highlight_matches_the_selected_background() {
+        let layout = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(1000., 600.)));
+        for view in [View::Camera, View::Image] {
+            let mut menu = Menu::default();
+            menu.choose(view);
+            route(&mut menu, layout, layout.save, false);
+            for (i, expected) in [(2, View::Black), (1, View::White), (0, view)] {
+                let pos = layout.export(i);
+                route(&mut menu, layout, pos, false);
+                assert_eq!(menu.export_index(layout), i);
+                assert_eq!(
+                    route(&mut menu, layout, pos, true),
+                    Some(Action::Export(expected))
+                );
+            }
+        }
     }
 }

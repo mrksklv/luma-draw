@@ -1,4 +1,4 @@
-use std::{f32::consts::TAU, time::Duration};
+use std::{collections::VecDeque, f32::consts::TAU, time::Duration};
 
 use crate::{
     Luma,
@@ -16,6 +16,7 @@ pub struct Textures {
     pub camera: Option<TextureHandle>,
     picture: Option<TextureHandle>,
     ink: Option<TextureHandle>,
+    laser: Option<TextureHandle>,
 }
 
 fn upload(ctx: &Context, slot: &mut Option<TextureHandle>, name: &str, image: ColorImage) {
@@ -47,6 +48,75 @@ fn show(p: &Painter, texture: &Option<TextureHandle>, rect: Rect) {
             Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
             Color32::WHITE,
         );
+    }
+}
+
+// Rasterize only the trail's bounds. At joints and crossings the strongest
+// sample wins, so overlapping round caps never accumulate extra opacity.
+fn laser_image(
+    trail: &VecDeque<(f64, Pos2, Pos2)>,
+    canvas: Vec2,
+    now: f64,
+) -> Option<(Rect, ColorImage)> {
+    const RADIUS: f32 = 8.;
+    let mut bounds = Rect::NOTHING;
+    for &(_, a, b) in trail {
+        bounds.extend_with(a);
+        bounds.extend_with(b);
+    }
+    bounds = bounds
+        .expand(RADIUS + 1.)
+        .intersect(Rect::from_min_size(Pos2::ZERO, canvas));
+    if !bounds.is_positive() {
+        return None;
+    }
+    bounds = Rect::from_min_max(bounds.min.floor(), bounds.max.ceil());
+    let size = [bounds.width() as usize, bounds.height() as usize];
+    let mut image = ColorImage::filled(size, Color32::TRANSPARENT);
+    let colors: [Color32; 256] =
+        std::array::from_fn(|i| Color32::from_rgba_unmultiplied(255, 24, 36, i as u8));
+    for &(time, a, b) in trail {
+        let alpha = (255. * (1. - (now - time) / FADE)) as f32;
+        let delta = b - a;
+        let inv_len_sq = 1. / delta.length_sq().max(f32::EPSILON);
+        let area = Rect::from_two_pos(a, b)
+            .expand(RADIUS + 0.5)
+            .intersect(bounds);
+        let start = area.min.floor() - bounds.min;
+        let end = area.max.ceil() - bounds.min;
+        for y in start.y as usize..end.y as usize {
+            let row = &mut image.pixels[y * size[0]..(y + 1) * size[0]];
+            for (x, pixel) in row
+                .iter_mut()
+                .enumerate()
+                .take(end.x as usize)
+                .skip(start.x as usize)
+            {
+                let offset = bounds.min - a + vec2(x as f32 + 0.5, y as f32 + 0.5);
+                let t = (offset.dot(delta) * inv_len_sq).clamp(0., 1.);
+                let coverage = (RADIUS + 0.5 - (offset - t * delta).length()).clamp(0., 1.);
+                let opacity = (coverage * alpha) as u8;
+                if opacity > pixel.a() {
+                    *pixel = colors[opacity as usize];
+                }
+            }
+        }
+    }
+    Some((bounds, image))
+}
+
+#[test]
+fn laser_joints_and_stationary_points_fade_without_stacking() {
+    let a = pos2(20., 25.);
+    let b = pos2(50., 25.);
+    let c = pos2(50., 60.);
+    let trail = VecDeque::from([(0., a, b), (0., b, c), (0., b, b), (0., b, b)]);
+    for (time, alpha) in [(0., 255), (FADE / 2., 127), (FADE, 0)] {
+        let (rect, image) = laser_image(&trail, vec2(80., 80.), time).unwrap();
+        for point in [a, a.lerp(b, 0.5), b, b.lerp(c, 0.5), c] {
+            let xy = point - rect.min;
+            assert_eq!(image[(xy.x as usize, xy.y as usize)].a(), alpha);
+        }
     }
 }
 
@@ -109,21 +179,23 @@ impl Luma {
         let scale = rect.width() / self.size().x;
         let map = |point: Pos2| rect.min + point.to_vec2() * scale;
         self.board.trail.retain(|(time, _, _)| now - time < FADE);
-        for &(time, a, b) in &self.board.trail {
-            let alpha = (255. * (1. - (now - time) / FADE)) as u8;
-            let color = Color32::from_rgba_unmultiplied(255, 24, 36, alpha);
-            p.line_segment([map(a), map(b)], Stroke::new(16. * scale, color));
-            p.circle_filled(map(b), 8. * scale, color);
-        }
-        if !self.board.trail.is_empty() {
+        if let Some((bounds, image)) = laser_image(&self.board.trail, self.size(), now) {
+            upload(p.ctx(), &mut self.textures.laser, "laser", image);
+            show(
+                p,
+                &self.textures.laser,
+                Rect::from_min_max(map(bounds.min), map(bounds.max)),
+            );
             p.ctx().request_repaint_after(Duration::from_millis(16));
+        } else {
+            self.textures.laser = None;
         }
         for indicator in self.board.indicators.iter().flatten() {
             match *indicator {
                 Indicator::Drawing(point) => {
                     p.circle_stroke(
                         map(point),
-                        (6. + self.menu.brush.size / 2.) * scale,
+                        (6. + self.menu.brush.pixels() / 2.) * scale,
                         Stroke::new(2_f32, GOLD),
                     );
                 }
@@ -149,7 +221,11 @@ impl Luma {
                 }
             }
         }
-        self.menu.paint(p, Layout::new(rect), self.camera.is_some());
+        let activity = self
+            .board
+            .activity(now, self.erasing, self.menu.brush.laser);
+        self.menu
+            .paint(p, Layout::new(rect), self.camera.is_some(), activity);
         if now < self.board.check_until {
             countdown(p, rect, 1., true);
             p.ctx()
@@ -159,11 +235,11 @@ impl Luma {
         }
         if self.error.is_some() || (self.feed.is_some() && self.camera.is_none()) {
             let msg = if let Some(reason) = &self.error {
-                format!("{reason}\nPresent → Connect to retry")
+                format!("{reason}\nChoose the screen, then the camera + icon to retry")
             } else {
                 "Connecting camera…".to_owned()
             };
-            let pos = rect.left_top() + vec2(16., 16.);
+            let pos = rect.left_top() + vec2(16., (rect.height() * 0.26).min(106.));
             let font = FontId::proportional((rect.width() / 30.).min(15.));
             let label = p.layout_no_wrap(msg, font, Color32::WHITE);
             p.rect_filled(Rect::from_min_size(pos, label.size()).expand(7.), 7., DARK);

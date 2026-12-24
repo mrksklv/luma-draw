@@ -8,20 +8,30 @@ use tiny_skia::{BlendMode, IntRect, LineCap, Paint, PathBuilder, Pixmap, Stroke,
 pub const HOLD: f64 = 2.;
 pub const FADE: f64 = 2.;
 const GAP: f64 = 0.15;
-const WIPE_DELAY: f64 = 0.2;
+pub const WIPE_DELAY: f64 = 0.2;
 
 #[derive(Clone, Copy)]
 pub struct Brush {
     pub color: Color32,
-    pub size: f32,
+    pub width: u8,
     pub laser: bool,
+}
+
+impl Brush {
+    pub fn fraction(self) -> f32 {
+        (f32::from(self.width) - 1.) / 99.
+    }
+
+    pub fn pixels(self) -> f32 {
+        1. + 39. * self.fraction()
+    }
 }
 
 impl Default for Brush {
     fn default() -> Self {
         Self {
             color: Color32::BLACK,
-            size: 6.,
+            width: 14,
             laser: false,
         }
     }
@@ -48,6 +58,15 @@ pub enum Indicator {
     Aim(Pos2),
     Drawing(Pos2),
     Wiping(Capsule),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Activity {
+    Idle,
+    Drawing,
+    Wiping,
+    Clearing,
+    Laser,
 }
 
 pub struct Board {
@@ -194,6 +213,30 @@ impl Board {
         self.mouse.is_some()
     }
 
+    pub fn activity(&self, now: f64, erasing: bool, laser: bool) -> Activity {
+        if self.progress.is_some() || now < self.check_until {
+            Activity::Clearing
+        } else if (self.mouse_active() && erasing)
+            || self
+                .indicators
+                .iter()
+                .any(|i| matches!(i, Some(Indicator::Wiping(_))))
+        {
+            Activity::Wiping
+        } else if laser {
+            Activity::Laser
+        } else if self.mouse_active()
+            || self
+                .indicators
+                .iter()
+                .any(|i| matches!(i, Some(Indicator::Drawing(_))))
+        {
+            Activity::Drawing
+        } else {
+            Activity::Idle
+        }
+    }
+
     pub fn mouse(&mut self, point: Option<Pos2>, erase: bool, brush: Brush, now: f64) {
         if let Some(b) = point {
             let a = self.mouse.unwrap_or(b);
@@ -202,7 +245,7 @@ impl Board {
                     Capsule {
                         a,
                         b,
-                        width: brush.size.max(32.),
+                        width: brush.pixels().max(32.),
                     },
                     None,
                 );
@@ -213,7 +256,7 @@ impl Board {
                     Capsule {
                         a,
                         b,
-                        width: brush.size,
+                        width: brush.pixels(),
                     },
                     Some(brush.color),
                 );
@@ -247,7 +290,7 @@ impl Board {
             Capsule {
                 a,
                 b,
-                width: brush.size,
+                width: brush.pixels(),
             },
             Some(brush.color),
         );

@@ -20,6 +20,46 @@ fn ink(board: &Board, x: u32, y: u32) -> bool {
 }
 
 #[test]
+fn practicing_gestures_cannot_draw_or_clear_the_board() {
+    let ctx = Context::default();
+    let mut app = Luma::new(&ctx, true);
+    let rect = Rect::from_min_size(Pos2::ZERO, app.size());
+    app.board
+        .mouse(Some(pos2(100., 100.)), false, Brush::default(), 0.);
+    app.board.mouse(None, false, Brush::default(), 0.);
+    let before = app.board.ink.clone();
+    let mut fist = pinch(80., 10.);
+    for i in [8, 12, 16, 20] {
+        fist.points[i] = pos2(80., 125.);
+    }
+    fist.points[4] = fist.points[6];
+    assert_eq!(fist.gesture(false), Gesture::Fist);
+    app.perform(Action::Guide, &ctx, &[Pointer::default(); 3]);
+    for (time, hand) in [
+        (0., pinch(300., 2.)),
+        (0.03, pinch(325., 2.)),
+        (1., fist),
+        (3.1, fist),
+    ] {
+        app.hands = [Some(hand), None];
+        app.input(&ctx, rect, true, time);
+    }
+    assert!(app.guide.is_some());
+    assert_eq!(app.board.ink.data(), before.data());
+    assert_eq!(app.board.check_until, 0.);
+    let mut input = egui::RawInput::default();
+    input.events.push(Event::Key {
+        key: Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    });
+    let _ = ctx.run(input, |ctx| app.input(ctx, rect, false, 3.2));
+    assert!(app.guide.is_none());
+}
+
+#[test]
 fn pinch_hysteresis_and_depth() {
     assert_eq!(pinch(80., 28.).gesture(false), Gesture::Idle);
     assert_eq!(pinch(80., 28.).gesture(true), Gesture::Pinch);
@@ -176,10 +216,13 @@ fn menu_press_cannot_turn_into_stroke_until_release() {
         )
         .0[0]
     };
-    assert!(route(&mut menu, pos2(422., 527.), true, true));
+    assert!(!menu.hit(layout, pos2(383., 527.)));
+    assert!(route(&mut menu, pos2(500., 527.), false, false));
+    assert!(route(&mut menu, pos2(383., 527.), true, true));
     assert!(menu.brush.laser);
     assert!(route(&mut menu, pos2(300., 200.), true, false));
     assert!(!route(&mut menu, pos2(300., 200.), false, false));
+    assert!(!menu.hit(layout, pos2(383., 527.)));
     menu.choose(View::Black);
     assert_eq!(menu.brush.color, Color32::WHITE);
 }
@@ -221,7 +264,7 @@ fn a_missing_sample_cannot_release_a_held_toolbar_pinch() {
     let layout = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(1000., 600.)));
     let mut menu = Menu::default();
     let held = Pointer {
-        position: Some(pos2(422., 527.)),
+        position: Some(pos2(500., 527.)),
         down: true,
         pressed: true,
     };

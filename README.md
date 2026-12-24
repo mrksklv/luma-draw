@@ -26,17 +26,19 @@ The app is built for the host architecture. For development, `cargo run --releas
 
 ## Use
 
-Allow camera access on first launch. Luma uses the first camera the system lists. If the camera is unavailable, you can still draw with the mouse. Start with `--board` to skip camera access entirely, or press **B** while connecting. Choose **Present → Connect** to retry. Check camera privacy settings and close other camera apps if needed.
+Open **?** or press **F1** for a short illustrated guide in Russian. With the camera connected, try the gestures and watch the matching hand light up. Practice leaves your drawing untouched. Close with **×**, **Esc** or **F1**.
+
+Allow camera access on first launch. Luma uses the first camera the system lists. If the camera is unavailable, you can still draw with the mouse. Start with `--board` to skip camera access entirely, or press **B** while connecting. Choose the screen icon and then the camera with a plus sign to retry. Check camera privacy settings and close other camera apps if needed.
 
 - **Draw** by pinching your thumb and index finger. Separate them to stop. With a mouse, drag the left button.
 - **Erase** by holding four fingers straight and together for a moment. The yellow outline follows your palm. With a mouse, drag the right button.
 - **Clear** by holding a fist for two seconds. Open your hand early to cancel. Press **C** for an immediate clear.
-- **Undo** with the curved arrow or **Ctrl/⌘ Z**. Redo with **Ctrl/⌘ Shift Z**. History is limited by canvas size and holds up to 32 edits.
+- **Undo** with **Ctrl/⌘ Z**. Redo with **Ctrl/⌘ Shift Z**. History is limited by canvas size and holds up to 32 edits.
 
-Aim the midpoint of your thumb and index finger at the bottom toolbar or hover with a mouse. Pinch or click to choose a tool. Release between selections.
+The bottom dock shows the Luma logo and current action. Aim the midpoint of your thumb and index finger at it or hover with a mouse to reveal the tools. Pinch or click to choose a tool. Release between selections.
 
 - **Laser** toggles a red trail that fades over two seconds. Choosing a color also returns to ink.
-- **Color** opens eight swatches. **Width** opens a slider from 1 to 40 pixels.
+- **Color** opens eight swatches. The tapered line opens **Width**. The slider runs from 1 to 100 and scales linearly from 1 to 40 canvas pixels.
 - **Present** switches between camera, white or black board, and a fitted picture. Use **Ctrl/⌘ O** to open a PNG, JPEG, WebP, BMP or TIFF. Switching views keeps the ink. Board and image views show a small live preview when connected.
 
 Hover over the download arrow at top right. Choose white or black for an immediate export, the camera for a two-second photo countdown, or the landscape icon for the annotated picture in Image view. **Ctrl/⌘ S** exports the current view. Save As writes a PNG with permanent ink only. Controls, the inset, gesture markers and laser are excluded.

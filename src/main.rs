@@ -3,6 +3,7 @@
 mod board;
 mod camera;
 mod gesture;
+mod guide;
 mod menu;
 mod picture;
 mod render;
@@ -51,6 +52,7 @@ struct Luma {
     picture: Option<RgbImage>,
     board: Board,
     menu: Menu,
+    guide: Option<guide::Guide>,
     textures: Textures,
     hands: Hands,
     pinches: [bool; 2],
@@ -76,6 +78,7 @@ impl Luma {
             picture: None,
             board: Board::new(1280, 720),
             menu,
+            guide: None,
             textures: Textures::default(),
             hands: [None; 2],
             pinches: [false; 2],
@@ -189,8 +192,9 @@ impl Luma {
         self.board.reset_input();
         self.menu.block(pointers);
         let result = match action {
-            Action::Undo => {
-                self.board.history(false);
+            Action::Guide => {
+                self.guide = Some(guide::Guide::default());
+                ctx.request_repaint();
                 return;
             }
             Action::Retry => {
@@ -313,6 +317,25 @@ impl Luma {
             return;
         }
         let layout = Layout::new(rect);
+        let help_key = ctx.input(|i| i.key_pressed(Key::F1));
+        if let Some(guide) = &mut self.guide {
+            let close = pointers
+                .iter()
+                .any(|p| p.pressed && p.position.is_some_and(|v| layout.over_help(v)));
+            if help_key || close || ctx.input(|i| i.key_pressed(Key::Escape)) {
+                self.guide = None;
+                self.menu.block(&pointers);
+                self.board.reset_input();
+                ctx.request_repaint();
+            } else {
+                guide.update(self.hands, pointers, now);
+            }
+            return;
+        }
+        if help_key {
+            self.perform(Action::Guide, ctx, &pointers);
+            return;
+        }
         let drawing = [
             self.board.drawing(0, now),
             self.board.drawing(1, now),
@@ -371,7 +394,7 @@ impl eframe::App for Luma {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         if ctx.input(|i| {
             i.key_pressed(Key::Q)
-                || i.key_pressed(Key::Escape)
+                || (self.guide.is_none() && i.key_pressed(Key::Escape))
                 || (i.modifiers.command && i.key_pressed(Key::W))
         }) {
             ctx.send_viewport_cmd(ViewportCommand::Close);
@@ -401,6 +424,17 @@ impl eframe::App for Luma {
             return;
         }
         self.input(ctx, rect, fresh, now);
-        self.paint(&painter.with_clip_rect(rect), rect, now);
+        if let Some(guide) = &self.guide {
+            let area = Rect::from_center_size(rect.center(), vec2(rect.width(), screen.height()));
+            guide.paint(
+                &painter,
+                area,
+                Layout::new(rect),
+                self.camera.is_some(),
+                now,
+            );
+        } else {
+            self.paint(&painter.with_clip_rect(rect), rect, now);
+        }
     }
 }
