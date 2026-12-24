@@ -1,44 +1,54 @@
 # Luma
 
-## Product
+Draw and erase with your hands over a mirrored camera feed, a blank board or a lesson image. Luma tracks up to two hands locally. Both [hand models](models/README.md) are embedded in the executable. No Python environment, external model directory or runtime download is needed.
 
-Luma is a gesture-controlled annotation tool for teachers and tutors. During a lesson, open a diagram, pinch your thumb and index finger to draw over it, and wipe away marks with an open hand. You can also use the laser pointer to highlight a detail temporarily. Save the annotated diagram as a PNG to share with students after the lesson.
+## Build
 
-It is also simply fun to draw with!
+Install stable Rust with [rustup](https://rustup.rs/). Use a release build for real-time tracking.
 
-## Run
+**Windows 10/11 x64** · Install Visual Studio Build Tools with **Desktop development with C++** and a Windows SDK. Use the default MSVC Rust toolchain.
 
-Use Python 3.12 with Tk support and allow camera access when prompted.
+```powershell
+cargo build --release --locked
+.\target\release\luma.exe
+```
+
+The executable runs on its own. It uses Media Foundation and the computer's OpenGL graphics driver. Windows N editions may need the Media Feature Pack.
+
+**macOS 14 or newer** · Install the Xcode command line tools. To make a local, ad-hoc signed application for this Mac, run
 
 ```sh
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python app/luma.py
+sh package-macos.sh
+open target/release/Luma.app
 ```
-## Gestures
 
-Use either hand or both at once (although this is not recommended).
+The app is built for the host architecture. For development, `cargo run --release --locked` works on either system.
 
-- **Draw**: Pinch your thumb and index finger. Separate them to stop
-- **Wipe**: Hold four fingers straight and together. The yellow outline follows your palm and shows exactly where ink is erased
-- **Clear**: Hold a closed fist for two seconds. Release early to cancel. A checkmark confirms the board is clear
+## Use
 
-## Pen controls
+Allow camera access on first launch. Luma uses the first camera the system lists. If the camera is unavailable, you can still draw with the mouse. Start with `--board` to skip camera access entirely, or press **B** while connecting. Choose **Present → Connect** to retry. Check camera privacy settings and close other camera apps if needed.
 
-Hover the midpoint between your thumb and index finger over the bottom toolbar to expand it.
+- **Draw** by pinching your thumb and index finger. Separate them to stop. With a mouse, drag the left button.
+- **Erase** by holding four fingers straight and together for a moment. The yellow outline follows your palm. With a mouse, drag the right button.
+- **Clear** by holding a fist for two seconds. Open your hand early to cancel. Press **C** for an immediate clear.
+- **Undo** with the curved arrow or **Ctrl/⌘ Z**. Redo with **Ctrl/⌘ Shift Z**. History is limited by canvas size and holds up to 32 edits.
 
-- **Color**: Pinch the colored circle, release, then pinch a swatch
-- **Laser**: Pinch the dot inside a circle to toggle laser mode. Pinch on the canvas to point. The red trail fades over a few seconds. Toggle again to resume drawing with your pen.
-- **Thickness**: Pinch the tapered line and release. Pinch the handle or anywhere on the slider, drag left for thinner strokes or right for thicker strokes, then release
+Aim the midpoint of your thumb and index finger at the bottom toolbar or hover with a mouse. Pinch or click to choose a tool. Release between selections.
 
-## Present
+- **Laser** toggles a red trail that fades over two seconds. Choosing a color also returns to ink.
+- **Color** opens eight swatches. **Width** opens a slider from 1 to 40 pixels.
+- **Present** switches between camera, white or black board, and a fitted picture. Use **Ctrl/⌘ O** to open a PNG, JPEG, WebP, BMP or TIFF. Switching views keeps the ink. Board and image views show a small live preview when connected.
 
-Pinch the monitor in the bottom toolbar, release, then pinch **Camera**, **Board**, or **Image**. Camera is the default. Board offers white and black backgrounds. Image opens a file picker and fits the picture. Both show a live camera inset at bottom right and a yellow pointer for aiming. Switching views keeps existing ink. If the pen matches a newly selected board color, it switches to the opposite color.
+Hover over the download arrow at top right. Choose white or black for an immediate export, the camera for a two-second photo countdown, or the landscape icon for the annotated picture in Image view. **Ctrl/⌘ S** exports the current view. Save As writes a PNG with permanent ink only. Controls, the inset, gesture markers and laser are excluded.
 
-## Export
+The canvas keeps its aspect ratio when resized. Press **Q** or **Esc** to quit. Unsaved drawings last only for this session.
 
-In Image view, the landscape icon replaces the camera. Pinch it to save the image with your ink, without the camera inset.
+## Checks
 
-Hover over the download arrow in the top right. Pinch the black or white circle to save the drawing on that background immediately. Pinch the camera for a two-second countdown, then pose for the photo with your drawing. Choose a name and location in Save As. The PNG excludes controls and gesture indicators.
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --release
+```
 
-Drag the title bar to move the window or drag an edge to resize it. The window follows the camera’s aspect ratio, such as 16:9 or 4:3. Press **C** to clear immediately. Close the window or press **Q**, **Esc**, or **⌘Q** on macOS to quit. Drawings last only for the current session.
+For optional tracking tests, download the MediaPipe test photos [victory](https://storage.googleapis.com/mediapipe-assets/victory.jpg), [pointing_up](https://storage.googleapis.com/mediapipe-assets/pointing_up.jpg), [fist](https://storage.googleapis.com/mediapipe-assets/fist.jpg), [left_hands](https://storage.googleapis.com/mediapipe-assets/left_hands.jpg) and [right_hands](https://storage.googleapis.com/mediapipe-assets/right_hands.jpg) into one directory with their original filenames. Set `LUMA_FIXTURES` to that directory, then run `cargo test --release -- --include-ignored --nocapture`. These tests check hand count, stability, simulated motion and recovery after occlusion. Test live gestures separately in the lighting and on the hardware you plan to use.
