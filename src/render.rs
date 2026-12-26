@@ -58,7 +58,7 @@ fn laser_image(
     canvas: Vec2,
     now: f64,
 ) -> Option<(Rect, ColorImage)> {
-    const RADIUS: f32 = 8.;
+    const RADIUS: f32 = 7.;
     let mut bounds = Rect::NOTHING;
     for &(_, a, b) in trail {
         bounds.extend_with(a);
