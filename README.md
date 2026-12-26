@@ -26,7 +26,7 @@ The app is built for the host architecture. For development, `cargo run --releas
 
 ## Use
 
-The illustrated Russian guide opens automatically on first launch. Reopen it with **?** or **F1**. With the camera connected, try the gestures and watch the matching hand light up. Practice leaves your drawing untouched. Close with **×**, **Esc** or **F1**.
+The illustrated Russian guide opens automatically on first launch. Click or pinch **OK** to continue. Reopen it with **?** or **F1** and close it with **×**. **Esc** and **F1** dismiss either version. With the camera connected, try the gestures and watch the matching hand light up. Practice leaves your drawing untouched.
 
 Luma remembers the first launch with an empty file at `~/Library/Application Support/Luma/guide-seen` on macOS or `%LOCALAPPDATA%\Luma\guide-seen` on Windows. Delete that file to show the guide automatically again.
 

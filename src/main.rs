@@ -119,7 +119,7 @@ impl Luma {
 
     fn open_initial_guide(&mut self, dir: &std::path::Path) {
         match first_launch(dir) {
-            Ok(true) => self.guide = Some(guide::Guide::default()),
+            Ok(true) => self.guide = Some(guide::Guide::first_run()),
             Ok(false) => {}
             Err(e) => eprintln!("Could not save guide state: {e}"),
         }
@@ -354,9 +354,11 @@ impl Luma {
         let layout = Layout::new(rect);
         let help_key = ctx.input(|i| i.key_pressed(Key::F1));
         if let Some(guide) = &mut self.guide {
-            let close = pointers
-                .iter()
-                .any(|p| p.pressed && p.position.is_some_and(|v| layout.over_help(v)));
+            let close = pointers.iter().any(|p| {
+                p.pressed
+                    && p.position
+                        .is_some_and(|v| guide.over_close(rect, layout, v))
+            });
             if help_key || close || ctx.input(|i| i.key_pressed(Key::Escape)) {
                 self.guide = None;
                 self.menu.block(&pointers);
@@ -460,8 +462,7 @@ impl eframe::App for Luma {
         }
         self.input(ctx, rect, fresh, now);
         if let Some(guide) = &self.guide {
-            let area = Rect::from_center_size(rect.center(), vec2(rect.width(), screen.height()));
-            guide.paint(&painter, area, Layout::new(rect), now);
+            guide.paint(&painter, rect, Layout::new(rect), now);
         } else {
             self.paint(&painter.with_clip_rect(rect), rect, now);
         }

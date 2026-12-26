@@ -26,7 +26,26 @@ fn first_launch_is_per_user_and_manual_help_still_works() -> Result<()> {
     let ctx = Context::default();
     let mut first = Luma::new(&ctx, true);
     first.open_initial_guide(&dir);
-    assert!(first.guide.is_some());
+    let rect = Rect::from_min_size(Pos2::ZERO, vec2(1088., 612.));
+    let layout = Layout::new(rect);
+    let ok = pos2(544., 555.);
+    let x = pos2(58., 58.);
+    let guide = first.guide.as_ref().unwrap();
+    assert!(guide.over_close(rect, layout, ok));
+    assert!(!guide.over_close(rect, layout, x));
+    let mut input = egui::RawInput::default();
+    input.events.push(Event::PointerButton {
+        pos: ok,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
+    let _ = ctx.run(input, |ctx| first.input(ctx, rect, false, 0.));
+    assert!(first.guide.is_none());
+    first.perform(Action::Guide, &ctx, &[Pointer::default(); 3]);
+    let guide = first.guide.as_ref().unwrap();
+    assert!(!guide.over_close(rect, layout, ok));
+    assert!(guide.over_close(rect, layout, x));
     drop(first);
 
     let mut next = Luma::new(&ctx, true);

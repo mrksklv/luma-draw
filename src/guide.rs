@@ -14,11 +14,36 @@ const MUTED: Color32 = Color32::from_gray(202);
 
 #[derive(Default)]
 pub struct Guide {
+    initial: bool,
     poses: [(Gesture, f64); 2],
     pointers: [Pointer; 3],
 }
 
 impl Guide {
+    pub fn first_run() -> Self {
+        Self {
+            initial: true,
+            ..Self::default()
+        }
+    }
+
+    fn geometry(&self, area: Rect) -> (f32, Pos2, Option<Rect>) {
+        let height = if self.initial { 556. } else { 480. };
+        let scale = (area.size() / vec2(800., height)).min_elem().min(1.35);
+        let top = area.center() - Vec2::Y * (height * scale * 0.5);
+        let ok = self.initial.then(|| {
+            Rect::from_center_size(top + Vec2::Y * (504. * scale), vec2(272., 64.) * scale)
+        });
+        (scale, top, ok)
+    }
+
+    pub fn over_close(&self, area: Rect, layout: Layout, pos: Pos2) -> bool {
+        match self.geometry(area).2 {
+            Some(button) => button.contains(pos),
+            None => layout.over_help(pos),
+        }
+    }
+
     pub fn update(&mut self, hands: Hands, pointers: [Pointer; 3], now: f64) {
         self.pointers = pointers;
         for (pose, hand) in self.poses.iter_mut().zip(hands) {
@@ -49,8 +74,8 @@ impl Guide {
     }
 
     pub fn paint(&self, p: &Painter, screen: Rect, layout: Layout, now: f64) {
-        let scale = (screen.size() / vec2(800., 480.)).min_elem().min(1.35);
-        let at = |x, y| screen.center() + vec2(x - 400., y - 240.) * scale;
+        let (scale, top, ok) = self.geometry(screen);
+        let at = |x, y| top + vec2(x - 400., y) * scale;
         let text = |x, y, align, label: &str, size, color| {
             p.text(
                 at(x, y),
@@ -139,8 +164,20 @@ impl Guide {
             .pointers
             .iter()
             .filter_map(|p| p.position)
-            .find(|&v| layout.over_help(v));
-        layout.help_button(p, true, hover);
+            .find(|&v| self.over_close(screen, layout, v));
+        if let Some(button) = ok {
+            let fill = if hover.is_some() { WHITE } else { GOLD };
+            p.rect_filled(button, button.height() / 2., fill);
+            p.text(
+                button.center(),
+                center,
+                "OK",
+                FontId::proportional(30. * scale),
+                DARK,
+            );
+        } else {
+            layout.help_button(p, true, hover);
+        }
         for pos in self.pointers[..2].iter().filter_map(|p| p.position) {
             p.circle(pos, 6., GOLD, Stroke::new(2_f32, DARK));
         }
