@@ -25,6 +25,27 @@ use menu::{Action, Layout, Menu, Pointer, View};
 use render::Textures;
 use tracker::Hands;
 
+fn state_dir() -> Option<std::path::PathBuf> {
+    #[cfg(windows)]
+    let base = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
+    #[cfg(target_os = "macos")]
+    let base = std::env::home_dir().map(|home| home.join("Library/Application Support"));
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let base = std::env::home_dir().map(|home| home.join(".local/state"));
+    base.filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join("Luma"))
+}
+
+fn first_launch(dir: &std::path::Path) -> std::io::Result<bool> {
+    std::fs::create_dir_all(dir)?;
+    // Atomic even if two copies of the app start at the same time.
+    match std::fs::File::create_new(dir.join("guide-seen")) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
 fn main() -> eframe::Result {
     let board_only = std::env::args_os().any(|arg| arg == "--board");
     let options = eframe::NativeOptions {
@@ -40,7 +61,13 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Luma",
         options,
-        Box::new(move |cc| Ok(Box::new(Luma::new(&cc.egui_ctx, board_only)))),
+        Box::new(move |cc| {
+            let mut app = Luma::new(&cc.egui_ctx, board_only);
+            if let Some(dir) = state_dir() {
+                app.open_initial_guide(&dir);
+            }
+            Ok(Box::new(app))
+        }),
     )
 }
 
@@ -87,6 +114,14 @@ impl Luma {
             last_frame: None,
             resume: start,
             start,
+        }
+    }
+
+    fn open_initial_guide(&mut self, dir: &std::path::Path) {
+        match first_launch(dir) {
+            Ok(true) => self.guide = Some(guide::Guide::default()),
+            Ok(false) => {}
+            Err(e) => eprintln!("Could not save guide state: {e}"),
         }
     }
 
@@ -407,7 +442,7 @@ impl eframe::App for Luma {
         let rect = Rect::from_center_size(screen.center(), self.size() * scale);
         let painter = ctx.layer_painter(egui::LayerId::background());
         painter.rect_filled(screen, 0., Color32::from_rgb(19, 18, 21));
-        if self.waiting {
+        if self.waiting && self.guide.is_none() {
             painter.text(
                 screen.center(),
                 egui::Align2::CENTER_CENTER,

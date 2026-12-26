@@ -26,7 +26,9 @@ The app is built for the host architecture. For development, `cargo run --releas
 
 ## Use
 
-Open **?** or press **F1** for a short illustrated guide in Russian. With the camera connected, try the gestures and watch the matching hand light up. Practice leaves your drawing untouched. Close with **×**, **Esc** or **F1**.
+The illustrated Russian guide opens automatically on first launch. Reopen it with **?** or **F1**. With the camera connected, try the gestures and watch the matching hand light up. Practice leaves your drawing untouched. Close with **×**, **Esc** or **F1**.
+
+Luma remembers the first launch with an empty file at `~/Library/Application Support/Luma/guide-seen` on macOS or `%LOCALAPPDATA%\Luma\guide-seen` on Windows. Delete that file to show the guide automatically again.
 
 Allow camera access on first launch. Luma uses the first camera the system lists. If the camera is unavailable, you can still draw with the mouse. Start with `--board` to skip camera access entirely, or press **B** while connecting. Choose the screen icon and then the camera with a plus sign to retry. Check camera privacy settings and close other camera apps if needed.
 

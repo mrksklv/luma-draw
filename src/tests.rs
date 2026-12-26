@@ -20,6 +20,26 @@ fn ink(board: &Board, x: u32, y: u32) -> bool {
 }
 
 #[test]
+fn first_launch_is_per_user_and_manual_help_still_works() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let dir = home.path().join("Пользователь").join("Luma");
+    let ctx = Context::default();
+    let mut first = Luma::new(&ctx, true);
+    first.open_initial_guide(&dir);
+    assert!(first.guide.is_some());
+    drop(first);
+
+    let mut next = Luma::new(&ctx, true);
+    next.open_initial_guide(&dir);
+    assert!(next.guide.is_none());
+    next.perform(Action::Guide, &ctx, &[Pointer::default(); 3]);
+    assert!(next.guide.is_some());
+    assert!(!first_launch(&dir)?);
+    assert!(first_launch(&home.path().join("other"))?);
+    Ok(())
+}
+
+#[test]
 fn practicing_gestures_cannot_draw_or_clear_the_board() {
     let ctx = Context::default();
     let mut app = Luma::new(&ctx, true);

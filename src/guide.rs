@@ -196,16 +196,6 @@ fn hand(p: &Painter, origin: Pos2, scale: f32, pose: Gesture) {
                 ],
             );
             outline((36., 64.), &[[45., 67., 50., 73., 50., 80.]]);
-            outline(
-                (-28., 28.),
-                &[
-                    [-13., 11., -2., 22., -12., 31.],
-                    [-23., 41., -4., 49., 12., 50.],
-                ],
-            );
-            p.circle_filled(at(-28., 28.), 1.6 * scale, WHITE);
-            p.circle_filled(at(19., 50.), 4.6 * scale, DARK);
-            p.circle_filled(at(19., 50.), 3.2 * scale, WHITE);
         }
         Gesture::Wipe => {
             outline(
