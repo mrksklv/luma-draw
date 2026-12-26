@@ -2,7 +2,7 @@
 
 ## Product
 
-Luma is a gesture-controlled annotation tool for teachers and tutors. During a lesson, open a diagram, pinch your thumb and index finger to draw over it, and wipe away marks with an open hand. You can also use the laser pointer to highlight a detail temporarily. Save the annotated diagram as a PNG to share with students after the lesson.
+Luma is a gesture-controlled annotation tool for teachers and tutors. During a lesson, open a diagram, map or any other material, pinch your thumb and index finger to draw over it, and wipe away marks with an open hand. You can also use the laser pointer to highlight a detail temporarily. Save the annotated diagram as a PNG to share with students after the lesson.
 
 It is also simply fun to draw with!
 
