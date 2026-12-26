@@ -426,13 +426,7 @@ impl eframe::App for Luma {
         self.input(ctx, rect, fresh, now);
         if let Some(guide) = &self.guide {
             let area = Rect::from_center_size(rect.center(), vec2(rect.width(), screen.height()));
-            guide.paint(
-                &painter,
-                area,
-                Layout::new(rect),
-                self.camera.is_some(),
-                now,
-            );
+            guide.paint(&painter, area, Layout::new(rect), now);
         } else {
             self.paint(&painter.with_clip_rect(rect), rect, now);
         }

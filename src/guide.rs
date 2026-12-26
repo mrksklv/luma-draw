@@ -48,7 +48,7 @@ impl Guide {
             .reduce(f32::max)
     }
 
-    pub fn paint(&self, p: &Painter, screen: Rect, layout: Layout, camera: bool, now: f64) {
+    pub fn paint(&self, p: &Painter, screen: Rect, layout: Layout, now: f64) {
         let scale = (screen.size() / vec2(800., 480.)).min_elem().min(1.35);
         let at = |x, y| screen.center() + vec2(x - 400., y - 240.) * scale;
         let text = |x, y, align, label: &str, size, color| {
@@ -61,13 +61,7 @@ impl Guide {
             );
         };
         let center = Align2::CENTER_CENTER;
-        text(400., 29., center, "Как рисовать", 30., WHITE);
-        let hint = if camera {
-            "Повторите жест. Он подсветится, а рисунок не изменится."
-        } else {
-            "Для жестов выберите значок экрана, затем камеру."
-        };
-        text(400., 64., center, hint, 19., MUTED);
+        text(400., 42., center, "Инструкция", 32., WHITE);
         let cards = [
             (
                 Gesture::Pinch,
@@ -77,7 +71,7 @@ impl Guide {
             (
                 Gesture::Wipe,
                 "Стирать",
-                "Четыре прямых пальца\nвместе. Ведите ладонью.",
+                "Выпрямите и сведите\nчетыре пальца.",
             ),
             (
                 Gesture::Fist,
@@ -121,36 +115,27 @@ impl Guide {
             }
         }
 
-        let rows = [
-            (
-                Icon::Pen,
-                "Наведите курсор между пальцами на панель внизу. Выбор — щипком.",
-            ),
-            (Icon::Width, "Меняйте толщину, двигая ползунок щипком."),
-            (
-                Icon::Laser,
-                "Лазер гаснет за 2 с. Выберите цвет для возврата к перу.",
-            ),
-            (
-                Icon::Screen,
-                "Меняйте фон без потери рисунка — камера, доска или картинка.",
-            ),
-            (
-                Icon::Save,
-                "Сохранить без лазера — стрелка вверху. Снимок с камеры через 2 с.",
-            ),
+        let entries = [
+            (Icon::Pen, "Меню", "Наведите и выберите щипком"),
+            (Icon::Laser, "Лазер", "След исчезает за 2 с"),
+            (Icon::Color, "Цвет пера", "Выбор цвета выключает лазер"),
+            (Icon::Width, "Толщина", "Перетащите ползунок"),
+            (Icon::Screen, "Фон", "Камера, доска или картинка"),
+            (Icon::Save, "Сохранить", "PNG без лазера и меню"),
         ];
-        for (i, (glyph, label)) in rows.into_iter().enumerate() {
-            let y = 334. + i as f32 * 26.;
-            icon(p, at(41., y), 43. * scale, glyph, GOLD);
-            text(66., y, Align2::LEFT_CENTER, label, 18., WHITE);
+        for (i, (glyph, title, note)) in entries.into_iter().enumerate() {
+            let x = 54. + 390. * (i % 2) as f32;
+            let y = 346. + 51. * (i / 2) as f32;
+            let c = at(x, y);
+            p.circle_filled(c, 19. * scale, DARK);
+            if matches!(glyph, Icon::Color) {
+                p.circle_filled(c, 9. * scale, GOLD);
+            } else {
+                icon(p, c, 49. * scale, glyph, GOLD);
+            }
+            text(x + 31., y - 10., Align2::LEFT_CENTER, title, 19., WHITE);
+            text(x + 31., y + 11., Align2::LEFT_CENTER, note, 16., MUTED);
         }
-        let keys = if cfg!(target_os = "macos") {
-            "Левая кнопка рисует   ·   Правая стирает   ·   Cmd + Z отменяет   ·   Esc закрывает"
-        } else {
-            "Левая кнопка рисует   ·   Правая стирает   ·   Ctrl + Z отменяет   ·   Esc закрывает"
-        };
-        text(400., 465., center, keys, 17., MUTED);
         let hover = self
             .pointers
             .iter()
@@ -181,21 +166,16 @@ fn hand(p: &Painter, origin: Pos2, scale: f32, pose: Gesture) {
         }
         p.add(Shape::line(points, stroke));
     };
-    let accent = Stroke::new(3.5 * scale, GOLD);
     match pose {
         Gesture::Pinch => {
             outline(
                 (34., 97.),
                 &[
-                    [34., 76., 7., 76., 7., 51.],
-                    [7., 44., 11., 40., 18., 41.],
-                    [25., 42., 31., 53., 40., 51.],
-                    [47., 49., 41., 35., 34., 32.],
-                    [28., 30., 22., 42., 16., 41.],
-                    [8., 40., 11., 31., 16., 27.],
-                    [25., 18., 34., 13., 45., 24.],
-                    [48., 27., 50., 32., 51., 36.],
-                    [50., 27., 47., 14., 48., 8.],
+                    [34., 80., 8., 75., 6., 50.],
+                    [5., 45., 7., 41., 11., 40.],
+                    [6., 37., 8., 31., 12., 27.],
+                    [24., 13., 39., 13., 49., 34.],
+                    [48., 24., 45., 14., 46., 9.],
                     [49., 0., 59., 0., 61., 8.],
                     [63., 17., 63., 30., 64., 37.],
                     [66., 28., 67., 16., 69., 11.],
@@ -207,8 +187,16 @@ fn hand(p: &Painter, origin: Pos2, scale: f32, pose: Gesture) {
                     [82., 80., 71., 84., 71., 97.],
                 ],
             );
-            outline((40., 51.), &[[48., 51., 55., 56., 56., 64.]]);
-            p.circle_stroke(at(16., 41.), 10. * scale, accent);
+            outline(
+                (11., 40.),
+                &[
+                    [16., 41., 20., 43., 24., 47.],
+                    [32., 55., 43., 55., 43., 47.],
+                    [43., 40., 35., 29., 29., 30.],
+                    [24., 30., 21., 41., 11., 40.],
+                ],
+            );
+            outline((36., 53.), &[[45., 53., 53., 58., 55., 67.]]);
         }
         Gesture::Wipe => {
             outline(
@@ -243,15 +231,6 @@ fn hand(p: &Painter, origin: Pos2, scale: f32, pose: Gesture) {
                 ],
             );
             outline((28., 56.), &[[36., 59., 41., 66., 41., 74.]]);
-            for side in [-1., 1.] {
-                let x = 55. + side * 38.;
-                let tip = at(x, 24.);
-                p.line_segment([tip, at(x + side * 13., 24.)], accent);
-                p.add(Shape::line(
-                    vec![at(x + side * 6., 18.), tip, at(x + side * 6., 30.)],
-                    accent,
-                ));
-            }
         }
         Gesture::Fist => {
             outline(
@@ -297,10 +276,6 @@ fn hand(p: &Painter, origin: Pos2, scale: f32, pose: Gesture) {
                 ],
             );
             outline((90., 51.), &[[91., 79., 73., 81., 73., 97.]]);
-            p.add(Shape::line(
-                vec![at(21., 35.), at(28., 33.), at(40., 33.), at(50., 35.)],
-                accent,
-            ));
         }
         _ => {}
     }

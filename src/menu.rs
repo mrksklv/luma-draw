@@ -5,8 +5,10 @@ pub const GOLD: Color32 = Color32::from_rgb(255, 213, 74);
 pub const DARK: Color32 = Color32::from_rgb(32, 31, 35);
 const SOFT: Color32 = Color32::from_rgb(60, 59, 65);
 const WHITE: Color32 = Color32::WHITE;
-const SLIDER_START: f32 = -2.85;
-const SLIDER_END: f32 = 3.6;
+const SLIDER_START: f32 = -3.8;
+const SLIDER_END: f32 = 2.85;
+const BACK: f32 = 4.;
+const BACK_EDGE: f32 = BACK - 0.5;
 const COLORS: [Color32; 8] = [
     Color32::BLACK,
     WHITE,
@@ -237,7 +239,7 @@ impl Menu {
             }
         } else {
             let x = (p.x - layout.center.x) / layout.step;
-            if self.page == Page::Width && (self.drag || (pointer.pressed && x >= -3.4)) {
+            if self.page == Page::Width && (self.drag || (pointer.pressed && x < BACK_EDGE)) {
                 self.drag = true;
                 let fraction = ((x - SLIDER_START) / (SLIDER_END - SLIDER_START)).clamp(0., 1.);
                 self.brush.width = 1 + (99. * fraction).round() as u8;
@@ -254,7 +256,7 @@ impl Menu {
     }
 
     fn select(&mut self, x: f32, camera: bool) -> Option<Action> {
-        if self.page != Page::Tools && x < -3.5 {
+        if self.page != Page::Tools && x >= BACK_EDGE {
             self.page = if self.page == Page::Board {
                 Page::Present
             } else {
@@ -271,12 +273,12 @@ impl Menu {
                 _ => {}
             },
             Page::Color => {
-                if let Some(&c) = COLORS.get((x.round() as i32 + 3) as usize) {
+                if let Some(&c) = COLORS.get((x.round() as i32 + 4) as usize) {
                     self.brush.color = c;
                     self.brush.laser = false;
                 }
             }
-            Page::Present => match x {
+            Page::Present => match x + 1. {
                 -3.2..-0.8 if camera => self.choose(View::Camera),
                 -3.2..-0.8 => return Some(Action::Retry),
                 -0.7..1.7 => self.page = Page::Board,
@@ -284,10 +286,10 @@ impl Menu {
                 _ => {}
             },
             Page::Board => {
-                if (-2.4..0.).contains(&x) {
+                if (-3.4..-1.).contains(&x) {
                     self.choose(View::White);
                 }
-                if (1.0..3.4).contains(&x) {
+                if (0.0..2.4).contains(&x) {
                     self.choose(View::Black);
                 }
             }
@@ -315,8 +317,12 @@ impl Menu {
             p.circle(pos, s * r, c, Stroke::new(1.4_f32, Color32::from_gray(135)));
         };
         if self.page != Page::Tools {
-            let b = l.panel(-4.);
-            icon(p, b, s, Icon::Back, if hot(b, 0.5) { GOLD } else { WHITE });
+            let b = l.panel(BACK);
+            let hovered = self.active
+                && !self.drag
+                && self.hover.is_some_and(|v| v.x >= l.panel(BACK_EDGE).x);
+            p.circle_filled(b, s * 0.42, if hovered { GOLD } else { WHITE });
+            icon(p, b, s * 1.35, Icon::Back, DARK);
         }
         match self.page {
             Page::Tools => {
@@ -369,7 +375,7 @@ impl Menu {
             }
             Page::Color => {
                 for (i, c) in COLORS.iter().enumerate() {
-                    let pos = l.panel(i as f32 - 3.);
+                    let pos = l.panel(i as f32 - 4.);
                     if hot(pos, 0.5) {
                         p.circle_stroke(pos, s * 0.405, Stroke::new(3_f32, GOLD));
                     }
@@ -400,7 +406,7 @@ impl Menu {
                     .into_iter()
                     .enumerate()
                 {
-                    let pos = l.panel(-2. + 2.5 * i as f32);
+                    let pos = l.panel(-3. + 2.5 * i as f32);
                     let active = hot(pos, 1.2);
                     pill(p, pos, s * 2.28, s * 0.83, if active { GOLD } else { SOFT });
                     let selected = match self.view {
@@ -424,7 +430,7 @@ impl Menu {
                 }
             }
             Page::Board => {
-                for (x, color) in [(-1.2, WHITE), (2.2, Color32::BLACK)] {
+                for (x, color) in [(-2.2, WHITE), (1.2, Color32::BLACK)] {
                     let pos = l.panel(x);
                     if hot(pos, 1.2) {
                         p.circle_filled(pos, s * 0.49, GOLD);
@@ -514,8 +520,12 @@ pub fn icon(p: &Painter, c: Pos2, size: f32, glyph: Icon, color: Color32) {
     };
     match glyph {
         Icon::Back => {
-            line(&[(-8., 0.), (8., 0.)]);
-            line(&[(-1., -7.), (-8., 0.), (-1., 7.)]);
+            let bold = Stroke::new(3. * u, color);
+            p.line_segment([at(-9., 0.), at(10., 0.)], bold);
+            p.add(Shape::line(
+                vec![at(-1., -8.), at(-9., 0.), at(-1., 8.)],
+                bold,
+            ));
         }
         Icon::Pen => {
             line(&[
@@ -607,6 +617,28 @@ mod tests {
         menu.route(layout, pointers, [false; 3], true).1
     }
 
+    #[test]
+    fn right_button_goes_back_one_level_without_changing_the_brush() {
+        let layout = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(1000., 600.)));
+        for page in [Page::Width, Page::Present, Page::Board, Page::Color] {
+            let mut menu = Menu {
+                active: true,
+                page,
+                ..Default::default()
+            };
+            let width = menu.brush.width;
+            assert_eq!(route(&mut menu, layout, layout.panel(4.), true), None);
+            assert!(
+                menu.page
+                    == if page == Page::Board {
+                        Page::Present
+                    } else {
+                        Page::Tools
+                    }
+            );
+            assert_eq!(menu.brush.width, width);
+        }
+    }
     #[test]
     fn slider_has_one_hundred_steps_and_maps_to_board_pixels() {
         let layout = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(1000., 600.)));
